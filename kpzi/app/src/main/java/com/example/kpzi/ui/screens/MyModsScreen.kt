@@ -68,6 +68,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.kpzi.data.local.ModCategorySettings
+import com.example.kpzi.data.local.modCategoryKey
 import com.example.kpzi.domain.model.InstalledMod
 import com.example.kpzi.engine.installer.ModImage
 import com.example.kpzi.ui.i18n.isEnglishLanguage
@@ -88,8 +90,14 @@ fun MyModsScreen(
     modImages: Map<String, ModImage> = emptyMap(),
     onPickModImage: (String) -> Unit = {},
     onResetModImage: (String) -> Unit = {},
+    onSaveModImage: (String, String) -> Unit = { _, _ -> },
     onUninstallMods: ((List<InstalledMod>) -> Unit)? = null,
+    onSetModsEnabled: (List<InstalledMod>, Boolean) -> Unit = { _, _ -> },
     removingMods: Boolean = false,
+    changingModStates: Boolean = false,
+    categorySettings: ModCategorySettings = ModCategorySettings(),
+    onSetModCategory: (String, String?) -> Unit = { _, _ -> },
+    onCreateModCategory: (String, String) -> Unit = { _, _ -> },
 ) {
     val ext = LocalKpziColors.current
     val palette = remember(ext.isDark) { myModsPalette(ext.isDark) }
@@ -101,12 +109,20 @@ fun MyModsScreen(
     var isSearchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showSortMenu by remember { mutableStateOf(false) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedModIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var bulkStateConfirmation by remember { mutableStateOf<Boolean?>(null) }
 
     var inspectingMod by remember { mutableStateOf<InstalledMod?>(null) }
+    var previewingMod by remember { mutableStateOf<InstalledMod?>(null) }
     var modPendingDelete by remember { mutableStateOf<InstalledMod?>(null) }
     var imageSheetFor by remember { mutableStateOf<InstalledMod?>(null) }
     var deleteSelectionOpen by rememberSaveable { mutableStateOf(false) }
     var initialRemoval by remember { mutableStateOf<InstalledMod?>(null) }
+    var initialRemovalSelection by remember { mutableStateOf<List<InstalledMod>>(emptyList()) }
+    var categoryFilterId by rememberSaveable { mutableStateOf<String?>(null) }
+    var categoryFilterOpen by rememberSaveable { mutableStateOf(false) }
+    var editingCategoryModId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val effectiveCapacityBytes = remember(totalDeviceStorageBytes) {
         if (totalDeviceStorageBytes != null && totalDeviceStorageBytes > 0L) {
@@ -129,19 +145,30 @@ fun MyModsScreen(
 
     val coverAssignmentMap = remember(mods) { computeCoverAssignmentMap(mods) }
 
-    val displayedMods = remember(mods, filterOption, sortOption, searchQuery) {
-        val queryTrimmed = searchQuery.trim().lowercase(Locale.ROOT)
+    val categories = remember(categorySettings.custom) { modCategoryOptions(categorySettings) }
+    val categoriesById = remember(categories) { categories.associateBy { it.id } }
+    val activeCategoryFilter = categoriesById[categoryFilterId]
+    val assignedCategories = remember(mods, categoriesById, categorySettings.assignments) {
+        mods.associate { mod ->
+            val overrideId = categorySettings.assignments[modCategoryKey(mod.uniqueId)]
+            mod.uniqueId to (categoriesById[overrideId] ?: detectModCategory(mod).option())
+        }
+    }
+    val displayedMods = remember(mods, filterOption, sortOption, searchQuery, activeCategoryFilter, assignedCategories) {
+        val queryTrimmed = searchQuery.trim()
         val filtered = mods.filter { mod ->
             val matchesFilter = when (filterOption) {
                 MyModsFilterOption.ALL -> true
                 MyModsFilterOption.ENABLED -> mod.isEnabled
                 MyModsFilterOption.DISABLED -> !mod.isEnabled
             }
-            if (!matchesFilter) return@filter false
+            val category = assignedCategories.getValue(mod.uniqueId)
+            if (!matchesFilter || activeCategoryFilter != null && category.id != activeCategoryFilter.id) return@filter false
             if (queryTrimmed.isEmpty()) return@filter true
-            mod.manifest.name.lowercase(Locale.ROOT).contains(queryTrimmed) ||
-                mod.uniqueId.lowercase(Locale.ROOT).contains(queryTrimmed) ||
-                mod.manifest.author.lowercase(Locale.ROOT).contains(queryTrimmed)
+            mod.manifest.name.contains(queryTrimmed, ignoreCase = true) ||
+                mod.uniqueId.contains(queryTrimmed, ignoreCase = true) ||
+                mod.manifest.author.contains(queryTrimmed, ignoreCase = true) ||
+                category.matches(queryTrimmed)
         }
 
         when (sortOption) {
@@ -153,6 +180,14 @@ fun MyModsScreen(
                     .thenBy { it.manifest.name.lowercase(Locale.ROOT) },
             )
         }
+    }
+    val selectedMods = remember(mods, selectedModIds) {
+        mods.filter { it.uniqueId.lowercase(Locale.ROOT) in selectedModIds }
+    }
+
+    fun toggleSelectedMod(uniqueId: String) {
+        val key = uniqueId.lowercase(Locale.ROOT)
+        selectedModIds = if (key in selectedModIds) selectedModIds - key else selectedModIds + key
     }
 
     Box(
@@ -191,7 +226,7 @@ fun MyModsScreen(
                     singleLine = true,
                     placeholder = {
                         Text(
-                            text = tr("ค้นหาชื่อมอด, ผู้พัฒนา, UniqueID...", "Search mod name, author, ID..."),
+                            text = tr("ค้นหาชื่อมอด ผู้พัฒนา หรือหมวด...", "Search mod name, author, or category..."),
                             fontFamily = NotoSansThaiFontFamily,
                             fontSize = 12.sp,
                             color = palette.textSecondary,
@@ -252,7 +287,7 @@ fun MyModsScreen(
                         start = 12.dp,
                         end = 12.dp,
                         top = 2.dp,
-                        bottom = 20.dp,
+                        bottom = if (selectionMode) 112.dp else 20.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -297,20 +332,26 @@ fun MyModsScreen(
                                     },
                                     onSetGridView = { isGridView = it },
                                 )
-                                if (onUninstallMods != null && mods.isNotEmpty()) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                        TextButton(
-                                            enabled = !removingMods,
-                                            onClick = { initialRemoval = null; deleteSelectionOpen = true },
-                                            modifier = Modifier.testTag("mymods_remove_multiple"),
-                                        ) {
-                                            Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(16.dp), tint = palette.deleteRed)
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                if (removingMods) tr("กำลังลบมอด…", "Removing mods…") else tr("ลบหลายมอด", "Remove multiple"),
-                                                color = if (removingMods) palette.textSecondary else palette.deleteRed,
-                                                style = MaterialTheme.typography.labelMedium,
-                                            )
+                                if (mods.isNotEmpty() || activeCategoryFilter != null) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        ModCategoryFilterButton(activeCategoryFilter, palette, { categoryFilterOpen = true },
+                                            modifier = Modifier.weight(1f, fill = false))
+                                        if (onUninstallMods != null && mods.isNotEmpty() && !selectionMode) {
+                                            TextButton(
+                                                enabled = !removingMods && !changingModStates,
+                                                onClick = { initialRemoval = null; deleteSelectionOpen = true },
+                                                modifier = Modifier.testTag("mymods_remove_multiple"),
+                                            ) {
+                                                Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(16.dp), tint = palette.deleteRed)
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    if (removingMods) tr("กำลังลบมอด…", "Removing mods…") else tr("ลบหลายมอด", "Remove multiple"),
+                                                    color = if (removingMods) palette.textSecondary else palette.deleteRed,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    maxLines = 1,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -324,10 +365,12 @@ fun MyModsScreen(
                                 hasAnyMods = mods.isNotEmpty(),
                                 searchQuery = searchQuery,
                                 filterOption = filterOption,
+                                categoryLabel = activeCategoryFilter?.label(isEnglish),
                                 palette = palette,
                                 onImportZip = onImportZip,
                                 onResetFilters = {
                                     filterOption = MyModsFilterOption.ALL
+                                    categoryFilterId = null
                                     searchQuery = ""
                                 },
                             )
@@ -345,9 +388,20 @@ fun MyModsScreen(
                                     image = modImages[mod.uniqueId],
                                     palette = palette,
                                     onToggle = { onToggleMod(mod.uniqueId) },
-                                    onRequestDelete = { if (!removingMods) modPendingDelete = mod },
+                                    onRequestDelete = { if (!removingMods && !changingModStates) modPendingDelete = mod },
                                     onPickCover = { imageSheetFor = mod },
+                                    onPreviewCover = { previewingMod = mod },
+                                    selectionMode = selectionMode,
+                                    selected = mod.uniqueId.lowercase(Locale.ROOT) in selectedModIds,
+                                    selectionBusy = removingMods || changingModStates,
+                                    onToggleSelection = { toggleSelectedMod(mod.uniqueId) },
+                                    onLongPress = {
+                                        selectionMode = true
+                                        selectedModIds = selectedModIds + mod.uniqueId.lowercase(Locale.ROOT)
+                                    },
                                     onInspect = { inspectingMod = mod },
+                                    category = assignedCategories.getValue(mod.uniqueId),
+                                    onEditCategory = { editingCategoryModId = mod.uniqueId },
                                     modifier = Modifier.animateItem(),
                                 )
                             } else {
@@ -358,9 +412,20 @@ fun MyModsScreen(
                                     image = modImages[mod.uniqueId],
                                     palette = palette,
                                     onToggle = { onToggleMod(mod.uniqueId) },
-                                    onRequestDelete = { if (!removingMods) modPendingDelete = mod },
+                                    onRequestDelete = { if (!removingMods && !changingModStates) modPendingDelete = mod },
                                     onPickCover = { imageSheetFor = mod },
+                                    onPreviewCover = { previewingMod = mod },
+                                    selectionMode = selectionMode,
+                                    selected = mod.uniqueId.lowercase(Locale.ROOT) in selectedModIds,
+                                    selectionBusy = removingMods || changingModStates,
+                                    onToggleSelection = { toggleSelectedMod(mod.uniqueId) },
+                                    onLongPress = {
+                                        selectionMode = true
+                                        selectedModIds = selectedModIds + mod.uniqueId.lowercase(Locale.ROOT)
+                                    },
                                     onInspect = { inspectingMod = mod },
+                                    category = assignedCategories.getValue(mod.uniqueId),
+                                    onEditCategory = { editingCategoryModId = mod.uniqueId },
                                     modifier = Modifier.animateItem(),
                                 )
                             }
@@ -369,15 +434,79 @@ fun MyModsScreen(
                 }
             }
         }
+
+        if (selectionMode) {
+            val allVisibleSelected = displayedMods.isNotEmpty() &&
+                displayedMods.all { it.uniqueId.lowercase(Locale.ROOT) in selectedModIds }
+            MyModsSelectionBar(
+                selectedCount = selectedMods.size,
+                allVisibleSelected = allVisibleSelected,
+                busy = removingMods || changingModStates,
+                palette = palette,
+                onSelectVisible = {
+                    val visibleIds = displayedMods.map { it.uniqueId.lowercase(Locale.ROOT) }.toSet()
+                    selectedModIds = if (allVisibleSelected) selectedModIds - visibleIds else selectedModIds + visibleIds
+                },
+                onEnable = { bulkStateConfirmation = true },
+                onDisable = { bulkStateConfirmation = false },
+                onDelete = {
+                    initialRemoval = null
+                    initialRemovalSelection = selectedMods
+                    deleteSelectionOpen = true
+                },
+                onClose = {
+                    selectionMode = false
+                    selectedModIds = emptySet()
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp, vertical = 10.dp),
+            )
+        }
+    }
+
+    if (categoryFilterOpen) {
+        ModCategoryChooser(categories, selected = activeCategoryFilter?.id, palette = palette,
+            onClose = { categoryFilterOpen = false },
+            onSelect = { categoryFilterId = it; categoryFilterOpen = false },
+        )
+    }
+
+    mods.firstOrNull { it.uniqueId == editingCategoryModId }?.let { mod ->
+        ModCategoryChooser(
+            options = categories,
+            selected = categorySettings.assignments[modCategoryKey(mod.uniqueId)],
+            palette = palette,
+            onClose = { editingCategoryModId = null },
+            onSelect = { category -> onSetModCategory(mod.uniqueId, category); editingCategoryModId = null },
+            modName = mod.manifest.name,
+            onCreate = { label -> onCreateModCategory(mod.uniqueId, label); editingCategoryModId = null },
+        )
     }
 
     if (deleteSelectionOpen && onUninstallMods != null) {
-        ModRemovalSelection(mods, initialRemoval, palette,
-            onDismiss = { deleteSelectionOpen = false; initialRemoval = null },
+        ModRemovalSelection(mods, initialRemoval, palette, initialSelection = initialRemovalSelection,
+            onDismiss = { deleteSelectionOpen = false; initialRemoval = null; initialRemovalSelection = emptyList() },
             onRemove = { selected ->
                 deleteSelectionOpen = false
                 initialRemoval = null
+                initialRemovalSelection = emptyList()
+                selectionMode = false
+                selectedModIds = emptySet()
                 onUninstallMods(selected)
+            },
+        )
+    }
+
+    bulkStateConfirmation?.let { enable ->
+        BulkModStateConfirmationDialog(
+            selected = selectedMods,
+            enable = enable,
+            palette = palette,
+            onDismiss = { bulkStateConfirmation = null },
+            onConfirm = {
+                bulkStateConfirmation = null
+                selectionMode = false
+                selectedModIds = emptySet()
+                onSetModsEnabled(selectedMods, enable)
             },
         )
     }
@@ -389,10 +518,11 @@ fun MyModsScreen(
             dependentMods = dependents,
             palette = palette,
             onDismiss = { modPendingDelete = null },
-            onSelectMultiple = if (onUninstallMods != null && mods.size > 1 && !removingMods) {
+            onSelectMultiple = if (onUninstallMods != null && mods.size > 1 && !removingMods && !changingModStates) {
                 {
                     modPendingDelete = null
                     initialRemoval = target
+                    initialRemovalSelection = emptyList()
                     deleteSelectionOpen = true
                 }
             } else null,
@@ -414,12 +544,33 @@ fun MyModsScreen(
             image = modImages[mod.uniqueId],
             palette = palette,
             onPickCover = { imageSheetFor = mod },
+            onPreviewCover = { previewingMod = mod },
             onResetCustomCover = { onResetModImage(mod.uniqueId) },
             onRequestDelete = {
                 inspectingMod = null
                 if (!removingMods) modPendingDelete = mod
             },
             onDismiss = { inspectingMod = null },
+        )
+    }
+    previewingMod?.let { mod ->
+        ModCoverPreviewDialog(
+            mod = mod,
+            assignedCoverId = coverAssignmentMap[mod.uniqueId.lowercase(Locale.ROOT)] ?: 0,
+            image = modImages[mod.uniqueId],
+            palette = palette,
+            onSave = {
+                val image = modImages[mod.uniqueId]
+                if (image != null) {
+                    val extension = image.file.extension.takeIf { it.isNotBlank() } ?: "webp"
+                    val safeName = mod.manifest.name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                        .trim().take(60).ifBlank { "mod-image" }
+                    previewingMod = null
+                    onSaveModImage(mod.uniqueId, "$safeName.$extension")
+                }
+            },
+            onChange = { previewingMod = null; imageSheetFor = mod },
+            onDismiss = { previewingMod = null },
         )
     }
     imageSheetFor?.let { mod ->

@@ -1,7 +1,10 @@
 package com.example.kpzi.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Restore
@@ -24,6 +29,7 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +58,7 @@ import com.example.kpzi.ui.i18n.tr
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.NotoSansThaiFontFamily
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MyModListItemCard(
     mod: InstalledMod,
@@ -61,50 +69,71 @@ internal fun MyModListItemCard(
     onToggle: () -> Unit,
     onRequestDelete: () -> Unit,
     onPickCover: () -> Unit,
+    onPreviewCover: () -> Unit,
+    selectionMode: Boolean,
+    selected: Boolean,
+    selectionBusy: Boolean,
+    onToggleSelection: () -> Unit,
+    onLongPress: () -> Unit,
     onInspect: () -> Unit,
+    category: ModCategoryOption,
+    onEditCategory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isEnglish = isEnglishLanguage()
-    val category = remember(mod.uniqueId, mod.manifest.name, mod.folderName) { detectModCategory(mod) }
-    val roleTag = remember(mod.uniqueId, category, allMods.size) {
-        detectSecondaryRoleTag(mod, category, allMods)
+    val detectedCategory = remember(mod) { detectModCategory(mod) }
+    val roleTag = remember(mod, detectedCategory, allMods) {
+        detectSecondaryRoleTag(mod, detectedCategory, allMods)
     }
 
     Surface(
-        onClick = onInspect,
         modifier = modifier
             .fillMaxWidth()
             .testTag("mod_card_${mod.uniqueId}"),
         shape = RoundedCornerShape(12.dp),
-        color = palette.surface,
+        color = if (selected) palette.primarySoftBg else palette.surface,
         shadowElevation = if (palette.isDark) 0.dp else 1.dp,
-        border = BorderStroke(0.75.dp, palette.border),
+        border = BorderStroke(if (selected) 1.5.dp else 0.75.dp, if (selected) palette.primary else palette.border),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .combinedClickable(
+                    enabled = !selectionBusy,
+                    role = Role.Button,
+                    onClick = { if (selectionMode) onToggleSelection() else onInspect() },
+                    onLongClick = onLongPress,
+                )
                 .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Left purple status bar
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (mod.isEnabled) palette.primary else palette.disabledBar),
-            )
+            if (selectionMode) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = { onToggleSelection() },
+                    modifier = Modifier.size(40.dp).testTag("select_mod_${mod.uniqueId}"),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (mod.isEnabled) palette.primary else palette.disabledBar),
+                )
+                Spacer(Modifier.width(7.dp))
+            }
 
-            Spacer(Modifier.width(7.dp))
-
-            // Cover image + small corner camera badge (48dp >= 48dp touch target)
+            // Tap artwork to preview; the camera badge opens image actions.
             MyModCoverThumbnail(
                 mod = mod,
                 assignedCoverId = assignedCoverId,
                 image = image,
                 palette = palette,
-                size = 48.dp,
-                onPickCover = onPickCover,
+                size = 60.dp,
+                onPickCover = if (selectionMode) onToggleSelection else onPickCover,
+                onPreview = if (selectionMode) onToggleSelection else onPreviewCover,
                 cornerRadius = 10.dp,
                 badgeSize = 16.dp,
             )
@@ -155,9 +184,11 @@ internal fun MyModListItemCard(
                 ) {
                     SmallModPill(
                         text = category.label(isEnglish),
-                        bgColor = category.bgColor(palette.isDark),
-                        fgColor = category.fgColor(palette.isDark),
+                        bgColor = category.builtIn?.bgColor(palette.isDark) ?: palette.primarySoftBg,
+                        fgColor = category.builtIn?.fgColor(palette.isDark) ?: palette.primary,
+                        onEdit = if (selectionMode || selectionBusy) null else onEditCategory,
                         icon = category.icon,
+                        modifier = Modifier.weight(1f, fill = false).testTag("mymods_edit_category_${mod.uniqueId}"),
                     )
                     SmallModPill(
                         text = roleTag.label(isEnglish),
@@ -168,37 +199,41 @@ internal fun MyModListItemCard(
                 }
             }
 
-            // Right-side controls: compact toggle switch + red trash delete button (each >= 48dp touch area)
-            KpziPurpleSwitch(
-                checked = mod.isEnabled,
-                onCheckedChange = { onToggle() },
-                palette = palette,
-                modifier = Modifier.testTag("toggle_mod_${mod.uniqueId}"),
-            )
+            if (!selectionMode) {
+                KpziPurpleSwitch(
+                    checked = mod.isEnabled,
+                    onCheckedChange = { onToggle() },
+                    palette = palette,
+                    enabled = !selectionBusy,
+                    modifier = Modifier.testTag("toggle_mod_${mod.uniqueId}"),
+                )
 
-            IconButton(
-                onClick = onRequestDelete,
-                modifier = Modifier.testTag("delete_mod_${mod.uniqueId}"),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(palette.deleteRedBg),
-                    contentAlignment = Alignment.Center,
+                IconButton(
+                    onClick = onRequestDelete,
+                    enabled = !selectionBusy,
+                    modifier = Modifier.testTag("delete_mod_${mod.uniqueId}"),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = tr("ลบมอด ${mod.manifest.name}", "Delete ${mod.manifest.name}"),
-                        tint = palette.deleteRed,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(palette.deleteRedBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = tr("ลบมอด ${mod.manifest.name}", "Delete ${mod.manifest.name}"),
+                            tint = palette.deleteRed,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MyModGridItemCard(
     mod: InstalledMod,
@@ -208,23 +243,34 @@ internal fun MyModGridItemCard(
     onToggle: () -> Unit,
     onRequestDelete: () -> Unit,
     onPickCover: () -> Unit,
+    onPreviewCover: () -> Unit,
+    selectionMode: Boolean,
+    selected: Boolean,
+    selectionBusy: Boolean,
+    onToggleSelection: () -> Unit,
+    onLongPress: () -> Unit,
     onInspect: () -> Unit,
+    category: ModCategoryOption,
+    onEditCategory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isEnglish = isEnglishLanguage()
-    val category = remember(mod.uniqueId, mod.manifest.name, mod.folderName) { detectModCategory(mod) }
 
     Surface(
-        onClick = onInspect,
         modifier = modifier
             .fillMaxWidth()
             .testTag("mod_grid_card_${mod.uniqueId}"),
         shape = RoundedCornerShape(12.dp),
-        color = palette.surface,
+        color = if (selected) palette.primarySoftBg else palette.surface,
         shadowElevation = if (palette.isDark) 0.dp else 1.dp,
-        border = BorderStroke(0.75.dp, palette.border),
+        border = BorderStroke(if (selected) 1.5.dp else 0.75.dp, if (selected) palette.primary else palette.border),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().combinedClickable(
+            enabled = !selectionBusy,
+            role = Role.Button,
+            onClick = { if (selectionMode) onToggleSelection() else onInspect() },
+            onLongClick = onLongPress,
+        )) {
             // Top horizontal status indicator bar matching list left-bar
             Box(
                 modifier = Modifier
@@ -247,29 +293,39 @@ internal fun MyModGridItemCard(
                         assignedCoverId = assignedCoverId,
                         image = image,
                         palette = palette,
-                        size = 48.dp,
-                        onPickCover = onPickCover,
+                        size = 60.dp,
+                        onPickCover = if (selectionMode) onToggleSelection else onPickCover,
+                        onPreview = if (selectionMode) onToggleSelection else onPreviewCover,
                         cornerRadius = 10.dp,
                         badgeSize = 16.dp,
                     )
 
-                    IconButton(
-                        onClick = onRequestDelete,
-                        modifier = Modifier.testTag("delete_mod_${mod.uniqueId}"),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(palette.deleteRedBg),
-                            contentAlignment = Alignment.Center,
+                    if (selectionMode) {
+                        Checkbox(
+                            checked = selected,
+                            onCheckedChange = { onToggleSelection() },
+                            modifier = Modifier.testTag("select_mod_${mod.uniqueId}"),
+                        )
+                    } else {
+                        IconButton(
+                            onClick = onRequestDelete,
+                            enabled = !selectionBusy,
+                            modifier = Modifier.testTag("delete_mod_${mod.uniqueId}"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = tr("ลบมอด ${mod.manifest.name}", "Delete ${mod.manifest.name}"),
-                                tint = palette.deleteRed,
-                                modifier = Modifier.size(15.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(palette.deleteRedBg),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = tr("ลบมอด ${mod.manifest.name}", "Delete ${mod.manifest.name}"),
+                                    tint = palette.deleteRed,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -302,17 +358,21 @@ internal fun MyModGridItemCard(
                 ) {
                     SmallModPill(
                         text = category.label(isEnglish),
-                        bgColor = category.bgColor(palette.isDark),
-                        fgColor = category.fgColor(palette.isDark),
+                        bgColor = category.builtIn?.bgColor(palette.isDark) ?: palette.primarySoftBg,
+                        fgColor = category.builtIn?.fgColor(palette.isDark) ?: palette.primary,
+                        onEdit = if (selectionMode || selectionBusy) null else onEditCategory,
                         icon = category.icon,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.weight(1f, fill = false).testTag("mymods_edit_category_${mod.uniqueId}"),
                     )
-                    KpziPurpleSwitch(
-                        checked = mod.isEnabled,
-                        onCheckedChange = { onToggle() },
-                        palette = palette,
-                        modifier = Modifier.testTag("toggle_mod_${mod.uniqueId}"),
-                    )
+                    if (!selectionMode) {
+                        KpziPurpleSwitch(
+                            checked = mod.isEnabled,
+                            onCheckedChange = { onToggle() },
+                            palette = palette,
+                            enabled = !selectionBusy,
+                            modifier = Modifier.testTag("toggle_mod_${mod.uniqueId}"),
+                        )
+                    }
                 }
             }
         }
@@ -326,10 +386,14 @@ internal fun SmallModPill(
     fgColor: Color,
     icon: ImageVector? = null,
     modifier: Modifier = Modifier,
+    onEdit: (() -> Unit)? = null,
 ) {
+    val editLabel = tr("เปลี่ยนหมวดมอด", "Change mod category")
+    val pillShape = RoundedCornerShape(50)
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(50),
+        modifier = if (onEdit == null) modifier else modifier.clip(pillShape)
+            .clickable(role = Role.Button, onClickLabel = editLabel, onClick = onEdit),
+        shape = pillShape,
         color = bgColor,
     ) {
         Row(
@@ -346,6 +410,7 @@ internal fun SmallModPill(
                 )
             }
             Text(
+                modifier = if (onEdit == null) Modifier else Modifier.weight(1f, fill = false),
                 text = text,
                 fontFamily = NotoSansThaiFontFamily,
                 fontWeight = FontWeight.SemiBold,
@@ -355,6 +420,7 @@ internal fun SmallModPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (onEdit != null) Icon(Icons.Rounded.Edit, null, Modifier.size(9.dp), tint = fgColor)
         }
     }
 }
@@ -585,6 +651,7 @@ internal fun InspectModDetailDialog(
     image: ModImage?,
     palette: MyModsPalette,
     onPickCover: () -> Unit,
+    onPreviewCover: () -> Unit,
     onResetCustomCover: () -> Unit,
     onRequestDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -603,8 +670,9 @@ internal fun InspectModDetailDialog(
                     assignedCoverId = assignedCoverId,
                     image = image,
                     palette = palette,
-                    size = 48.dp,
+                    size = 56.dp,
                     onPickCover = onPickCover,
+                    onPreview = onPreviewCover,
                     cornerRadius = 11.dp,
                     badgeSize = 16.dp,
                 )
@@ -709,6 +777,114 @@ internal fun InspectModDetailDialog(
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(tr("ลบมอด", "Delete Mod"), fontFamily = NotoSansThaiFontFamily)
+            }
+        },
+    )
+}
+
+@Composable
+internal fun ModCoverPreviewDialog(
+    mod: InstalledMod,
+    assignedCoverId: Int,
+    image: ModImage?,
+    palette: MyModsPalette,
+    onSave: () -> Unit,
+    onChange: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        title = {
+            Text(
+                tr("ภาพมอด", "Mod image"),
+                color = palette.textPrimary,
+                fontFamily = NotoSansThaiFontFamily,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    mod.manifest.name,
+                    color = palette.textSecondary,
+                    fontFamily = NotoSansThaiFontFamily,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth().height(240.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = palette.surfaceSubtle,
+                    border = BorderStroke(1.dp, palette.border),
+                ) {
+                    ModCoverImage(mod, assignedCoverId, image, Modifier.fillMaxSize())
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (image != null) {
+                    TextButton(onClick = onSave, modifier = Modifier.testTag("mod_image_save")) {
+                        Text(tr("บันทึกภาพ", "Save image"), fontFamily = NotoSansThaiFontFamily)
+                    }
+                }
+                TextButton(onClick = onChange, modifier = Modifier.testTag("mod_image_change")) {
+                    Text(tr("เปลี่ยนภาพ", "Change image"), fontFamily = NotoSansThaiFontFamily)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(tr("ปิด", "Close"), fontFamily = NotoSansThaiFontFamily)
+            }
+        },
+    )
+}
+
+@Composable
+internal fun BulkModStateConfirmationDialog(
+    selected: List<InstalledMod>,
+    enable: Boolean,
+    palette: MyModsPalette,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val targets = selected.filter { it.isEnabled != enable }
+    val action = if (enable) tr("เปิดใช้งาน", "enable") else tr("ปิดใช้งาน", "disable")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textPrimary,
+        title = { Text(tr("$action ${targets.size} มอด?", "$action ${targets.size} mods?")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(tr("ตรวจสอบรายการก่อนยืนยัน", "Review the selection before confirming"),
+                    color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+                targets.take(8).forEach { mod ->
+                    Text("• ${mod.manifest.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (targets.size > 8) {
+                    Text(tr("และอีก ${targets.size - 8} มอด", "and ${targets.size - 8} more"),
+                        color = palette.textSecondary, style = MaterialTheme.typography.bodySmall)
+                }
+                if (targets.isEmpty()) {
+                    Text(tr("มอดที่เลือกมีสถานะนี้อยู่แล้ว", "Selected mods already have this status"),
+                        color = palette.textSecondary)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(tr("กลับไปเลือก", "Back to selection")) }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = targets.isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
+                modifier = Modifier.testTag("mymods_bulk_state_confirm"),
+            ) {
+                Text(if (enable) tr("ยืนยันเปิดใช้", "Confirm enable") else tr("ยืนยันปิดใช้", "Confirm disable"))
             }
         },
     )

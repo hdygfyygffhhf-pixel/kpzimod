@@ -191,6 +191,29 @@ class KpziViewModel(
     val installedMods: StateFlow<List<InstalledMod>> = container.installedModRepository.allMods
         .map { list -> list.filterNot { ModInstallationEngine.isSystemMod(it.uniqueId) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val modCategories = container.settingsPreferences.modCategoriesFlow
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.kpzi.data.local.ModCategorySettings())
+
+    fun setModCategory(uniqueId: String, categoryId: String?) = saveModCategory {
+        container.settingsPreferences.setModCategory(uniqueId, categoryId)
+    }
+
+    fun createModCategory(uniqueId: String, label: String) = saveModCategory {
+        container.settingsPreferences.createModCategory(uniqueId, label)
+    }
+
+    private fun saveModCategory(save: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                save()
+            } catch (e: java.io.IOException) {
+                _uiEvents.emit(UiEvent.ShowMessage(com.example.kpzi.ui.i18n.localize(settings.value.appLanguage,
+                    "บันทึกหมวดมอดไม่ได้ ลองอีกครั้ง", "Could not save the mod category. Try again.")))
+            }
+        }
+    }
+
     private val modImageRevision = MutableStateFlow(0)
     /** UniqueID -> picture to show (custom first, else the icon the mod ships). Resolved on IO. */
     val modImages: StateFlow<Map<String, com.example.kpzi.engine.installer.ModImage>> =
@@ -200,18 +223,47 @@ class KpziViewModel(
 
     fun setModImage(uniqueId: String, uri: android.net.Uri) {
         viewModelScope.launch {
-            val ok = container.modImageStore.setFromUri(uniqueId, uri)
-            modImageRevision.update { it + 1 }
-            if (ok) android.widget.Toast.makeText(container.appContext, "เปลี่ยนรูปแล้ว", android.widget.Toast.LENGTH_SHORT).show()
-            else _uiEvents.emit(UiEvent.ShowMessage("ใช้รูปนี้ไม่ได้ ลองเลือกรูปอื่น"))
+            if (container.modImageStore.setFromUri(uniqueId, uri)) {
+                modImageRevision.update { it + 1 }
+                android.widget.Toast.makeText(container.appContext,
+                    com.example.kpzi.ui.i18n.localize(settings.value.appLanguage,
+                        "บันทึกรูปมอดแล้ว", "Mod image saved."),
+                    android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                _uiEvents.emit(UiEvent.ShowMessage(com.example.kpzi.ui.i18n.localize(settings.value.appLanguage,
+                    "บันทึกรูปมอดไม่ได้ ลองเลือกรูปอีกครั้ง", "Could not save the mod image. Try choosing it again.")))
+            }
         }
     }
 
     fun resetModImage(uniqueId: String) {
         viewModelScope.launch {
-            container.modImageStore.reset(uniqueId)
-            modImageRevision.update { it + 1 }
-            android.widget.Toast.makeText(container.appContext, "ใช้รูปเริ่มต้นแล้ว", android.widget.Toast.LENGTH_SHORT).show()
+            if (container.modImageStore.reset(uniqueId)) {
+                modImageRevision.update { it + 1 }
+                android.widget.Toast.makeText(container.appContext,
+                    com.example.kpzi.ui.i18n.localize(settings.value.appLanguage,
+                        "ใช้รูปเริ่มต้นแล้ว", "Default image restored."),
+                    android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                _uiEvents.emit(UiEvent.ShowMessage(com.example.kpzi.ui.i18n.localize(settings.value.appLanguage,
+                    "เปลี่ยนกลับเป็นรูปเริ่มต้นไม่ได้", "Could not restore the default image.")))
+            }
+        }
+    }
+
+    fun exportModImage(uniqueId: String, destination: android.net.Uri) {
+        viewModelScope.launch {
+            val mod = installedMods.value.firstOrNull { it.uniqueId.equals(uniqueId, ignoreCase = true) }
+            val saved = mod?.let { container.modImageStore.exportToUri(it, destination) } == true
+            if (saved) {
+                android.widget.Toast.makeText(container.appContext,
+                    com.example.kpzi.ui.i18n.localize(settings.value.appLanguage,
+                        "บันทึกภาพแล้ว", "Image saved."),
+                    android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                _uiEvents.emit(UiEvent.ShowMessage(com.example.kpzi.ui.i18n.localize(settings.value.appLanguage,
+                    "บันทึกภาพไม่ได้ ลองเลือกตำแหน่งอื่น", "Could not save the image. Choose another location.")))
+            }
         }
     }
 
@@ -830,6 +882,47 @@ class KpziViewModel(
             val changed = container.modInstallationEngine.toggleModEnabled(uniqueId, _smapiStatus.value.targetSmapiVersion)
             _uiEvents.emit(UiEvent.ShowMessage(if (changed) "การเปลี่ยนมอดจะมีผลเมื่อเปิดเกมรอบถัดไป" else "เปลี่ยนสถานะมอดไม่ได้ โปรดตรวจสอบโฟลเดอร์มอด"))
             refreshSystemDiagnostics()
+        }
+    }
+
+    private val _changingModStates = MutableStateFlow(false)
+    val changingModStates: StateFlow<Boolean> = _changingModStates.asStateFlow()
+
+    fun setModsEnabled(mods: List<InstalledMod>, enabled: Boolean) {
+        val targets = mods.distinctBy { it.uniqueId.lowercase() }.filter { it.isEnabled != enabled }
+        if (targets.isEmpty() || !_changingModStates.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            val language = settings.value.appLanguage
+            fun message(thai: String, english: String) = com.example.kpzi.ui.i18n.localize(language, thai, english)
+            try {
+                var changed = 0
+                targets.forEach { mod ->
+                    val ok = try {
+                        container.modInstallationEngine.toggleModEnabled(
+                            mod.uniqueId,
+                            _smapiStatus.value.targetSmapiVersion,
+                        )
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (ok) changed++
+                }
+                val failed = targets.size - changed
+                val action = if (enabled) "เปิดใช้" else "ปิดใช้"
+                val actionEnglish = if (enabled) "enabled" else "disabled"
+                val summary = when {
+                    failed == 0 -> message("${action}มอดแล้ว $changed รายการ", "$changed mod(s) $actionEnglish.")
+                    changed == 0 -> message("เปลี่ยนสถานะมอดไม่ได้ ตรวจสอบโฟลเดอร์มอด", "Could not change mod states. Check the mod folders.")
+                    else -> message("${action}ได้ $changed รายการ · ไม่สำเร็จ $failed รายการ",
+                        "$actionEnglish $changed mod(s) · $failed failed.")
+                }
+                _uiEvents.emit(UiEvent.ShowMessage(summary))
+            } finally {
+                _changingModStates.value = false
+                refreshSystemDiagnostics()
+            }
         }
     }
 

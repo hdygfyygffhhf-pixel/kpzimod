@@ -1,4 +1,4 @@
-# KPZI Mod Manager 1.0.48 notices
+# KPZI Mod Manager 1.0.49 notices
 
 The Android app is licensed under the **GNU General Public License v3.0 only** (see `LICENSE`).
 The corresponding Android ARM64 APK is available from the [KPZI Download Center](https://cyberapi.carwraman.shop/download/center/).

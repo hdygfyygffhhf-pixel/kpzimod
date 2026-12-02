@@ -13,7 +13,7 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
   defaultConfig {
     minSdk = 28
-    buildConfigField("String", "VERSION_NAME", "\"1.0.48\"")
+    buildConfigField("String", "VERSION_NAME", "\"1.0.49\"")
     buildConfigField("int", "VERSION_CODE", "43")
     manifestPlaceholders["applicationId"] = "com.aistudio.kpzimodmanager.svkpmz"
   }

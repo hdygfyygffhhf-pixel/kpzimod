@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.example.kpzi.data.local.ModCategorySettings
 import com.example.kpzi.data.local.PlaySessionEntity
 import com.example.kpzi.data.local.SettingsPreferences
 import com.example.kpzi.domain.model.CompatibilityLevel
@@ -231,6 +233,104 @@ class DashboardScreensTest {
             assertEquals(listOf(alpha.uniqueId, beta.uniqueId), deleted)
             assertEquals(listOf(gamma), mods)
         }
+    }
+
+    @Test fun modCategoriesCanBeCreatedAssignedFilteredAndSearched() {
+        // My Mods contains ambient Compose animations; freeze the test clock so
+        // Espresso can interact with the category dialog deterministically.
+        compose.mainClock.autoAdvance = false
+        val saved = "custom:flowers"
+        val alpha = mod("Test.Alpha", "Alpha", "First")
+        val beta = mod("Test.Beta", "Beta", "Second")
+        var categories by mutableStateOf(ModCategorySettings())
+        compose.setContent {
+            Frame(KpziRoutes.MY_MODS, ThemeMode.LIGHT) {
+                MyModsScreen(
+                    mods = listOf(alpha, beta), onToggleMod = {}, onUninstallMod = {}, onImportZip = {}, onImportFolder = {},
+                    categorySettings = categories,
+                    onCreateModCategory = { id, label ->
+                        categories = ModCategorySettings(mapOf(saved to label), mapOf(id.lowercase() to saved))
+                    },
+                    onSetModCategory = { id, category ->
+                        categories = categories.copy(assignments = if (category == null) categories.assignments - id.lowercase()
+                            else categories.assignments + (id.lowercase() to category))
+                    },
+                )
+            }
+        }
+        val grid = compose.onNodeWithTag("mymods_content")
+        val badge = "mymods_edit_category_Test.Alpha"
+        grid.performScrollToNode(hasTestTag(badge))
+        compose.onNodeWithTag(badge).performClick()
+        compose.mainClock.advanceTimeBy(400)
+        compose.onNodeWithTag("mymods_category_create").performClick()
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("mymods_category_name").performTextInput("ดอกไม้ในฟาร์ม")
+        compose.onNodeWithTag("mymods_category_create_confirm").performClick()
+        compose.onNodeWithTag(badge).assertTextContains("ดอกไม้ในฟาร์ม")
+
+        val filter = "mymods_category_filter"
+        grid.performScrollToNode(hasTestTag(filter))
+        compose.onNodeWithTag(filter).performClick()
+        compose.onNodeWithTag("mymods_category_option_$saved").performClick()
+        compose.onNodeWithTag("mod_card_Test.Beta").assertDoesNotExist()
+        compose.onNodeWithTag(filter).performClick()
+        compose.onNodeWithTag("mymods_category_option_default").performClick()
+
+        compose.onNodeWithTag("mymods_search_toggle").performClick()
+        compose.onNodeWithTag("mymods_search_input").performTextInput("ดอกไม้")
+        grid.performScrollToNode(hasTestTag(badge))
+        compose.onNodeWithTag(badge).assertTextContains("ดอกไม้ในฟาร์ม")
+        compose.onNodeWithTag("mod_card_Test.Beta").assertDoesNotExist()
+        compose.onNodeWithTag(badge).performClick()
+        compose.onNodeWithTag("mymods_category_option_default").performClick()
+        compose.runOnIdle { assertEquals(emptyMap<String, String>(), categories.assignments) }
+    }
+
+    @Test fun longPressEntersSelectionAndBulkEnableWaitsForConfirmation() {
+        val alpha = mod("Test.Alpha", "Alpha", "First", enabled = false)
+        val beta = mod("Test.Beta", "Beta", "Second", enabled = false)
+        var enabled by mutableStateOf<Pair<List<String>, Boolean>?>(null)
+        compose.setContent {
+            Frame(KpziRoutes.MY_MODS, ThemeMode.DARK) {
+                MyModsScreen(
+                    mods = listOf(alpha, beta), onToggleMod = {}, onUninstallMod = {},
+                    onImportZip = {}, onImportFolder = {},
+                    onSetModsEnabled = { selected, target ->
+                        enabled = selected.map { it.uniqueId } to target
+                    },
+                )
+            }
+        }
+        val card = "mod_card_Test.Alpha"
+        compose.onNodeWithTag("mymods_content").performScrollToNode(hasTestTag(card))
+        compose.onNodeWithTag(card).performTouchInput { longClick(Offset(center.x, height * 0.25f)) }
+        compose.onNodeWithTag("select_mod_Test.Alpha").assertIsOn()
+        compose.onNodeWithTag("mymods_select_visible").performClick()
+        compose.onNodeWithTag("mymods_selection_count").assertTextContains("2 รายการที่เลือก")
+        compose.onNodeWithTag("mymods_bulk_enable").performClick()
+        compose.runOnIdle { assertEquals(null, enabled) }
+        compose.onNodeWithTag("mymods_bulk_state_confirm").performClick()
+        compose.runOnIdle { assertEquals(listOf(alpha.uniqueId, beta.uniqueId) to true, enabled) }
+    }
+
+    @Test fun categoryPreferencesPersistAcrossReadsAndReuseExistingNames() = runBlocking {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = SettingsPreferences(context)
+        val firstId = "CategoryTest.First"
+        val secondId = "CategoryTest.Second"
+        prefs.createModCategory(firstId, "  Flower   Packs  ")
+        prefs.createModCategory(secondId, "flower packs")
+        val reopened = SettingsPreferences(context)
+        val selected = reopened.modCategoriesFlow.first()
+        val key = selected.assignments.getValue(firstId.lowercase())
+        assertEquals("Flower Packs", selected.custom[key])
+        assertEquals(key, selected.assignments[secondId.lowercase()])
+        prefs.setModCategory(firstId, "built-in:NATURE")
+        assertEquals("built-in:NATURE", reopened.modCategoriesFlow.first().assignments[firstId.lowercase()])
+        prefs.setModCategory(firstId, null)
+        prefs.setModCategory(secondId, null)
+        assertEquals(null, reopened.modCategoriesFlow.first().assignments[firstId.lowercase()])
     }
 
     @Composable

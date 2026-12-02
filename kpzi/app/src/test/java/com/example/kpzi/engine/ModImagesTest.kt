@@ -25,6 +25,7 @@ import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -43,7 +44,7 @@ import java.io.File
 class ModImagesTest {
     @get:Rule val compose = androidx.compose.ui.test.junit4.createAndroidComposeRule<androidx.activity.ComponentActivity>()
     @get:Rule val tmp = TemporaryFolder()
-    private val out = File(System.getenv("COOP_SHOT_DIR") ?: "/workspace/myapp/screenshots").apply { mkdirs() }
+    private val out = System.getenv("COOP_SHOT_DIR")?.let { File(it).apply { mkdirs() } }
 
     // Robolectric's ContentResolver can't open file:// URIs; on a device the photo picker hands over content:// ones.
     private fun store(ctx: android.content.Context) = ModImageStore(ctx) { u -> File(u.path!!).inputStream() }
@@ -90,7 +91,7 @@ class ModImagesTest {
     }
 
     @Test
-    fun shippedIconIsUsedUntilCustomOverridesIt() = runBlocking {
+    fun shippedIconIsUsedUntilCustomOverridesIt() = runBlocking<Unit> {
         val store = store(ApplicationProvider.getApplicationContext())
         val d = tmp.newFolder("Mods", "WithIcon"); png(File(d, "Icon.PNG"), 300, 300, Color.RED)
         val m = mod(d, "A.Icon", "Icon")
@@ -103,7 +104,48 @@ class ModImagesTest {
     }
 
     @Test
-    fun listAndSheetScreenshots() = runBlocking {
+    fun replacementInvalidatesOldCoverAndPersistsAcrossStoreInstances() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = tmp.newFolder("Replacement")
+        val m = mod(dir, "Author.Replacement", "Replacement")
+        val first = tmp.newFile("first.png").also { png(it, 640, 480, Color.RED) }
+        val second = tmp.newFile("second.png").also { png(it, 640, 480, Color.BLUE) }
+        val opened = mutableSetOf<Uri>()
+        val store = ModImageStore(ctx) { uri ->
+            check(opened.add(uri)) { "The selected content can only be opened once" }
+            File(requireNotNull(uri.path)).inputStream()
+        }
+        store.reset(m.uniqueId)
+        try {
+            assertTrue(store.setFromUri(m.uniqueId, Uri.fromFile(first)))
+            val original = store.resolve(m)!!
+            val originalBytes = original.file.readBytes()
+
+            // Even if the filesystem would assign the same timestamp, the new cover must
+            // be a different UI value so StateFlow and Coil both refresh it.
+            assertTrue(original.file.setLastModified(System.currentTimeMillis() + 2_000))
+            val beforeReplacement = store.resolveAll(listOf(m))
+            assertTrue(store.setFromUri(m.uniqueId, Uri.fromFile(second)))
+            val afterReplacement = store.resolveAll(listOf(m))
+            assertNotEquals(beforeReplacement, afterReplacement)
+            val updated = afterReplacement.getValue(m.uniqueId)
+            assertEquals(original.file, updated.file)
+            val updatedBytes = updated.file.readBytes()
+            assertFalse(originalBytes.contentEquals(updatedBytes))
+
+            val reopened = ModImageStore(ctx)
+            val reloaded = reopened.resolve(m.copy(folderPath = File(dir, "updated").path))!!
+            assertEquals(updated, reloaded)
+            val junk = tmp.newFile("broken.png").apply { writeText("invalid image") }
+            assertFalse(store.setFromUri(m.uniqueId, Uri.fromFile(junk)))
+            assertTrue(reloaded.file.readBytes().contentEquals(updatedBytes))
+        } finally {
+            store.reset(m.uniqueId)
+        }
+    }
+
+    @Test
+    fun listAndSheetScreenshots() = runBlocking<Unit> {
         val store = store(ApplicationProvider.getApplicationContext())
         val a = tmp.newFolder("Mods", "A"); val b = tmp.newFolder("Mods", "B"); val c = tmp.newFolder("Mods", "C")
         png(File(b, "icon.png"), 256, 256, Color.rgb(240, 150, 40))
@@ -132,10 +174,15 @@ class ModImagesTest {
         compose.onNodeWithText("เลือกรูปจากเครื่อง").assertExists()
         compose.onNodeWithText("ใช้รูปเริ่มต้น").assertExists()
         compose.onNodeWithText("ยกเลิก").assertExists()
-        val view = compose.activity.window.decorView
-        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        view.draw(Canvas(bmp))
-        File(out, "mods-1014-list-and-sheet.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        out?.let {
+            val view = compose.activity.window.decorView
+            val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bmp))
+            File(it, "mods-1014-list-and-sheet.png").outputStream().use { output ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, output)
+            }
+            bmp.recycle()
+        }
         store.remove("A.Mine")
     }
 }

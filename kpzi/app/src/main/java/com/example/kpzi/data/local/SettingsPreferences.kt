@@ -63,6 +63,39 @@ class SettingsPreferences(private val context: Context, private val processId: S
         )
     }
 
+    val modCategoriesFlow: Flow<ModCategorySettings> = context.kpziDataStore.data.map { prefs ->
+        parseModCategories(prefs[MOD_CATEGORIES_KEY])
+    }
+
+    suspend fun setModCategory(uniqueId: String, categoryId: String?) {
+        val key = modCategoryKey(uniqueId)
+        if (key.isEmpty()) return
+        context.kpziDataStore.edit { prefs ->
+            val current = parseModCategories(prefs[MOD_CATEGORIES_KEY])
+            val next = if (categoryId == null) current.assignments - key else {
+                if (categoryId !in current.custom && !categoryId.startsWith("built-in:")) return@edit
+                current.assignments + (key to categoryId)
+            }
+            prefs[MOD_CATEGORIES_KEY] = current.copy(assignments = next).encode()
+        }
+    }
+
+    suspend fun createModCategory(uniqueId: String, name: String) {
+        val key = modCategoryKey(uniqueId)
+        val label = modCategoryName(name)
+        require(key.isNotEmpty() && validModCategoryName(label))
+        context.kpziDataStore.edit { prefs ->
+            val current = parseModCategories(prefs[MOD_CATEGORIES_KEY])
+            // Concurrent requests for the same name reuse one category.
+            val existing = current.custom.entries.firstOrNull { it.value.equals(label, ignoreCase = true) }?.key
+            val categoryId = existing ?: "custom:${java.util.UUID.randomUUID()}"
+            val categories = if (existing == null) current.custom + (categoryId to label) else current.custom
+            prefs[MOD_CATEGORIES_KEY] = current.copy(
+                custom = categories, assignments = current.assignments + (key to categoryId),
+            ).encode()
+        }
+    }
+
     suspend fun setAppLanguage(language: AppLanguage) {
         context.kpziDataStore.edit { it[KEY_APP_LANGUAGE] = language.name }
     }

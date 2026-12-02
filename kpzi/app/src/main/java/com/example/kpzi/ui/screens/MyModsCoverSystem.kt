@@ -21,12 +21,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.request.ImageRequest
 import com.example.kpzi.domain.model.InstalledMod
 import com.example.kpzi.engine.installer.ModImage
 import com.example.kpzi.ui.components.ModCoverThumb
@@ -90,23 +92,20 @@ internal fun MyModCoverThumbnail(
     palette: MyModsPalette,
     size: Dp,
     onPickCover: () -> Unit,
+    onPreview: () -> Unit,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 12.dp,
     badgeSize: Dp = 20.dp,
 ) {
-    val fallback = remember(assignedCoverId) { PixelArtModCovers.getCoverBitmap(assignedCoverId) }
-    val changeCoverCd = tr(
-        "เปลี่ยนรูปปกมอด ${mod.manifest.name}",
-        "Change cover image for ${mod.manifest.name}",
-    )
-
+    val previewDescription = tr("ดูรูปมอด ${mod.manifest.name}", "Preview image for ${mod.manifest.name}")
     Box(
         modifier = modifier
             .size(size)
-            .semantics { contentDescription = changeCoverCd }
+            .semantics {
+                contentDescription = previewDescription
+            }
             .clickable(
-                role = Role.Button,
-                onClick = onPickCover,
+                role = Role.Button, onClick = onPreview,
             )
             .testTag("mod_image_${mod.uniqueId}"),
     ) {
@@ -117,13 +116,7 @@ internal fun MyModCoverThumbnail(
                 .background(palette.surfaceSubtle)
                 .border(0.8.dp, palette.border, RoundedCornerShape(cornerRadius)),
         ) {
-            if (image == null) {
-                Image(fallback, mod.manifest.name, Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop, filterQuality = FilterQuality.None)
-            } else {
-                ModCoverThumb(pictureUrl = null, contentDescription = mod.manifest.name,
-                    modifier = Modifier.fillMaxSize(), imageModel = image.file)
-            }
+            ModCoverImage(mod, assignedCoverId, image, Modifier.fillMaxSize())
         }
 
         Box(
@@ -133,7 +126,9 @@ internal fun MyModCoverThumbnail(
                 .size(badgeSize)
                 .clip(CircleShape)
                 .background(palette.primary)
-                .border(1.5.dp, palette.surface, CircleShape),
+                .border(1.5.dp, palette.surface, CircleShape)
+                .clickable(role = Role.Button, onClick = onPickCover)
+                .testTag("mod_image_change_${mod.uniqueId}"),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -143,5 +138,29 @@ internal fun MyModCoverThumbnail(
                 modifier = Modifier.size(badgeSize * 0.56f),
             )
         }
+    }
+}
+
+@Composable
+internal fun ModCoverImage(
+    mod: InstalledMod,
+    assignedCoverId: Int,
+    image: ModImage?,
+    modifier: Modifier = Modifier,
+) {
+    val fallback = remember(assignedCoverId) { PixelArtModCovers.getCoverBitmap(assignedCoverId) }
+    if (image == null) {
+        Image(fallback, mod.manifest.name, modifier,
+            contentScale = ContentScale.Crop, filterQuality = FilterQuality.None)
+    } else {
+        val context = LocalContext.current
+        val request = remember(context, image) {
+            ImageRequest.Builder(context)
+                .data(image.file)
+                .memoryCacheKey("${image.file.absolutePath}:${image.modifiedAt}")
+                .build()
+        }
+        ModCoverThumb(pictureUrl = null, contentDescription = mod.manifest.name,
+            modifier = modifier, imageModel = request)
     }
 }

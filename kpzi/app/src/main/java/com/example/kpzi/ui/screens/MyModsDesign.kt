@@ -447,6 +447,7 @@ internal fun KpziPurpleSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     palette: MyModsPalette,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val trackColor by animateColorAsState(
@@ -464,6 +465,7 @@ internal fun KpziPurpleSwitch(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clickable(
+                enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 role = Role.Switch,

@@ -58,10 +58,13 @@ internal fun ModRemovalSelection(
     mods: List<InstalledMod>,
     first: InstalledMod?,
     palette: MyModsPalette,
+    initialSelection: List<InstalledMod> = emptyList(),
     onDismiss: () -> Unit,
     onRemove: (List<InstalledMod>) -> Unit,
 ) {
-    var chosen by rememberSaveable { mutableStateOf(ArrayList(listOfNotNull(first?.removalKey()))) }
+    val initialKeys = (initialSelection.ifEmpty { listOfNotNull(first) })
+        .map(InstalledMod::removalKey).distinct()
+    var chosen by rememberSaveable { mutableStateOf(ArrayList(initialKeys)) }
     var query by rememberSaveable { mutableStateOf("") }
     var confirming by rememberSaveable { mutableStateOf(false) }
     val keys = remember(chosen) { chosen.toSet() }

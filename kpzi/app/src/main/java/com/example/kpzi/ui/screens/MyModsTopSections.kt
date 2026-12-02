@@ -750,6 +750,7 @@ internal fun MyModsEmptyStateCard(
     palette: MyModsPalette,
     onImportZip: () -> Unit,
     onResetFilters: () -> Unit,
+    categoryLabel: String? = null,
 ) {
     Surface(
         modifier = Modifier
@@ -784,6 +785,7 @@ internal fun MyModsEmptyStateCard(
             Text(
                 text = when {
                     searchQuery.isNotBlank() -> tr("ไม่พบมอดที่ตรงกับ \"$searchQuery\"", "No mods match \"$searchQuery\"")
+                    categoryLabel != null -> tr("ไม่พบมอดในหมวด $categoryLabel", "No mods in $categoryLabel")
                     hasAnyMods && filterOption == MyModsFilterOption.DISABLED -> tr("ไม่มีมอดที่ปิดใช้งาน", "No disabled mods")
                     hasAnyMods && filterOption == MyModsFilterOption.ENABLED -> tr("ไม่มีมอดที่เปิดใช้งาน", "No enabled mods")
                     else -> tr("ยังไม่มีมอดที่ติดตั้ง", "No mods installed yet")

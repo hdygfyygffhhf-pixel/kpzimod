@@ -7,12 +7,16 @@ import android.net.Uri
 import android.os.Build
 import com.example.kpzi.domain.model.InstalledMod
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
 import java.security.MessageDigest
 
 /** The picture shown for one mod in "มอดของฉัน". */
-data class ModImage(val file: File, val custom: Boolean)
+data class ModImage(val file: File, val custom: Boolean, val modifiedAt: Long = file.lastModified())
 
 /**
  * Per-mod pictures. A custom picture is chosen by the user, copied into app-private storage
@@ -22,11 +26,12 @@ data class ModImage(val file: File, val custom: Boolean)
  */
 class ModImageStore(
     context: Context,
-    private val openStream: ((Uri) -> java.io.InputStream?)? = null,
+    private val openStream: ((Uri) -> InputStream?)? = null,
 ) {
     private val dir = File(context.applicationContext.filesDir, "mod-images")
     private val resolver = context.applicationContext.contentResolver
-    private fun open(uri: Uri): java.io.InputStream? = openStream?.invoke(uri) ?: resolver.openInputStream(uri)
+    private val writes = Mutex()
+    private fun open(uri: Uri): InputStream? = if (openStream == null) resolver.openInputStream(uri) else openStream.invoke(uri)
 
     private fun key(uniqueId: String): String =
         MessageDigest.getInstance("SHA-1").digest(uniqueId.trim().lowercase().toByteArray()).joinToString("") { "%02x".format(it) }
@@ -44,39 +49,94 @@ class ModImageStore(
         buildMap { mods.forEach { m -> resolve(m)?.let { put(m.uniqueId, it) } } }
     }
 
-    /** Returns false when the file is not a readable image. */
+    /** Replaces the previous cover only after the new image has been written successfully. */
     suspend fun setFromUri(uniqueId: String, uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val bitmap = decodeSquare(uri) ?: return@runCatching false
-            dir.mkdirs()
-            val tmp = File(dir, key(uniqueId) + ".tmp")
-            tmp.outputStream().use { out ->
-                @Suppress("DEPRECATION")
-                val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
-                bitmap.compress(format, 90, out)
-            }
-            bitmap.recycle()
-            val target = customFile(uniqueId)
-            if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
-            true
-        }.onFailure { android.util.Log.e("ModImageStore", "setFromUri failed", it) }.getOrDefault(false)
+        writes.withLock {
+            runCatching {
+                if (!dir.isDirectory && !dir.mkdirs()) return@runCatching false
+                val bitmap = readSelectedImage(uri) ?: return@runCatching false
+                val target = customFile(uniqueId)
+                val previousModifiedAt = target.lastModified()
+                try {
+                    val pending = File.createTempFile("cover-", ".tmp", dir)
+                    try {
+                        val encoded = FileOutputStream(pending).use { out ->
+                            @Suppress("DEPRECATION")
+                            val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+                            bitmap.compress(format, 90, out).also { if (it) out.fd.sync() }
+                        }
+                        if (!encoded || pending.length() == 0L) return@runCatching false
+                        if (pending.lastModified() <= previousModifiedAt &&
+                            !pending.setLastModified(previousModifiedAt + 1)
+                        ) return@runCatching false
+                        pending.renameTo(target)
+                    } finally {
+                        pending.delete()
+                    }
+                } finally {
+                    bitmap.recycle()
+                }
+            }.onFailure { android.util.Log.e("ModImageStore", "setFromUri failed", it) }.getOrDefault(false)
+        }
     }
 
-    suspend fun reset(uniqueId: String) = withContext(Dispatchers.IO) { customFile(uniqueId).delete(); Unit }
+    suspend fun reset(uniqueId: String): Boolean = withContext(Dispatchers.IO) {
+        writes.withLock {
+            val target = customFile(uniqueId)
+            !target.exists() || target.delete()
+        }
+    }
+
+    /** Copies the currently displayed image into a user-selected SAF destination. */
+    suspend fun exportToUri(mod: InstalledMod, destination: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val source = resolve(mod)?.file ?: return@runCatching false
+            if (!source.isFile || source.length() !in 1..MAX_SHIPPED_BYTES) return@runCatching false
+            val output = resolver.openOutputStream(destination, "w") ?: return@runCatching false
+            source.inputStream().use { input -> output.use { input.copyTo(it) } }
+            true
+        }.onFailure { android.util.Log.e("ModImageStore", "exportToUri failed", it) }.getOrDefault(false)
+    }
 
     /** Called when a mod is removed. */
-    suspend fun remove(uniqueId: String) = reset(uniqueId)
+    suspend fun remove(uniqueId: String) {
+        reset(uniqueId)
+    }
 
-    private fun decodeSquare(uri: Uri): Bitmap? {
+    private fun readSelectedImage(uri: Uri): Bitmap? {
+        // Photo providers can return a stream that cannot be reopened. Keep a bounded local
+        // copy so that both the bounds check and the sampled decode use the same bytes.
+        val source = File.createTempFile("source-", ".tmp", dir)
+        return try {
+            val copied = (open(uri) ?: return null).use { input ->
+                source.outputStream().use { out ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var copiedBytes = 0L
+                    var size = input.read(buffer)
+                    while (size != -1 && copiedBytes + size <= MAX_INPUT_BYTES) {
+                        out.write(buffer, 0, size)
+                        copiedBytes += size
+                        size = input.read(buffer)
+                    }
+                    size == -1
+                }
+            }
+            if (copied) decodeSquare(source) else null
+        } finally {
+            source.delete()
+        }
+    }
+
+    private fun decodeSquare(file: File): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        // decodeStream returns null when only reading bounds, so check the stream itself, not the result
-        (open(uri) ?: return null).use { BitmapFactory.decodeStream(it, null, bounds) }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
         val shortSide = minOf(bounds.outWidth, bounds.outHeight)
-        while (shortSide / (sample * 2) >= TARGET) sample *= 2
+        val longSide = maxOf(bounds.outWidth, bounds.outHeight)
+        while (shortSide / (sample * 2) >= TARGET || longSide / sample > MAX_DECODE_SIDE) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val src = open(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
+        val src = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
         val side = minOf(src.width, src.height)
         val cropped = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
         if (cropped !== src) src.recycle()
@@ -88,6 +148,8 @@ class ModImageStore(
 
     companion object {
         const val TARGET = 384
+        private const val MAX_INPUT_BYTES = 64L * 1024 * 1024
+        private const val MAX_DECODE_SIDE = 4096
         private const val MAX_SHIPPED_BYTES = 8L * 1024 * 1024
         private val NAMES = listOf("icon", "preview", "thumbnail", "logo", "cover")
         private val EXTS = listOf("png", "jpg", "jpeg", "webp")

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -65,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -192,6 +194,19 @@ fun KpziApp(viewModel: KpziViewModel) {
     var launchBlockedReason by remember { mutableStateOf<String?>(null) }
     var pendingRestoreBackup by remember { mutableStateOf<SaveBackupInfo?>(null) }
     var pendingExportBackup by remember { mutableStateOf<SaveBackupInfo?>(null) }
+    var imageTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var imageExportTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val modImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val id = imageTargetId
+        imageTargetId = null
+        if (uri != null && id != null) viewModel.setModImage(id, uri)
+    }
+    val modImageSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/*")) { uri ->
+        val id = imageExportTargetId
+        imageExportTargetId = null
+        if (uri != null && id != null) viewModel.exportModImage(id, uri)
+    }
 
     val zipPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -515,26 +530,30 @@ fun KpziApp(viewModel: KpziViewModel) {
                                 composable(KpziRoutes.MY_MODS) {
                                     val modImages by viewModel.modImages.collectAsStateWithLifecycle()
                                     val removingMods by viewModel.removingMods.collectAsStateWithLifecycle()
-                                    var imageTargetId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-                                    // Android photo picker: no storage permission needed
-                                    val modImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-                                        val id = imageTargetId
-                                        imageTargetId = null
-                                        if (uri != null && id != null) viewModel.setModImage(id, uri)
-                                    }
+                                    val changingModStates by viewModel.changingModStates.collectAsStateWithLifecycle()
+                                    val modCategories by viewModel.modCategories.collectAsStateWithLifecycle()
                                     MyModsScreen(
                                         totalDeviceStorageBytes = detection?.totalStorageBytes,
                                         modImages = modImages,
                                         onPickModImage = { id ->
                                             imageTargetId = id
-                                            modImagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            modImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                         },
                                         onResetModImage = viewModel::resetModImage,
+                                        onSaveModImage = { id, fileName ->
+                                            imageExportTargetId = id
+                                            modImageSaver.launch(fileName)
+                                        },
                                         mods = installedMods,
                                         onToggleMod = viewModel::toggleModEnabled,
                                         onUninstallMod = viewModel::uninstallMod,
                                         onUninstallMods = viewModel::uninstallMods,
+                                        onSetModsEnabled = viewModel::setModsEnabled,
                                         removingMods = removingMods,
+                                        changingModStates = changingModStates,
+                                        categorySettings = modCategories,
+                                        onSetModCategory = viewModel::setModCategory,
+                                        onCreateModCategory = viewModel::createModCategory,
                                         onImportZip = {
                                             zipPickerLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
                                         },
