@@ -2,7 +2,7 @@
 
 ## ผู้พัฒนาและโครงการต้นทาง
 
-- **Kpzi** — ผู้พัฒนาและดูแล KPZI Mod Manager และ Kpzi Co-op ชื่อผู้พัฒนาตามไฟล์ manifest ของมอดและชื่อโครงการ [GitHub](https://github.com/jhgbvfvfd)
+- **Kpzi** — ผู้พัฒนาและดูแล KPZI Mod Manager และ Kpzi Co-op [Telegram @cysmcsppk](https://t.me/cysmcsppk) · [GitHub](https://github.com/jhgbvfvfd)
 - **ConcernedApe (Eric Barone)** — ผู้สร้าง Stardew Valley [เว็บไซต์เกม](https://www.stardewvalley.net/)
 - **NRTnarathip และผู้ร่วมพัฒนา** — ตัวเปิดเกม SMAPILoader / SMAPI Android Launcher และพอร์ต SMAPI สำหรับ Android [SMAPILoader](https://github.com/NRTnarathip/SMAPI-Android-Launcher) · [SMAPI Android](https://github.com/NRTnarathip/SMAPI-Android-1.6)
 - **Pathoschild และผู้ร่วมพัฒนา SMAPI** — ระบบโหลดมอดและ API ที่ Kpzi Co-op ใช้ [SMAPI](https://github.com/Pathoschild/SMAPI)

@@ -1,8 +1,30 @@
-# KPZI Mod Manager
+<p align="center">
+  <a href="https://cyberapi.carwraman.shop/download/kpzi-mod-manager-1.0.50-arm64.apk"><img src="kpzi/app/src/main/res/mipmap-xxxhdpi/kpzi_launcher_round.png" alt="ไอคอน KPZI Mod Manager" width="104"></a>
+</p>
 
-แอป Android สำหรับจัดการมอด Stardew Valley นำเข้า ZIP จัดหมวดมอด จัดการเซฟ และเปิดห้องเล่นกับเพื่อนผ่าน KPZI ผู้เล่นต้องมี Stardew Valley บนเครื่องและติดตั้ง SMAPI Android สำหรับการเล่นพร้อมมอด
+<h1 align="center">KPZI Mod Manager</h1>
 
-[ดาวน์โหลด KPZI 1.0.50 สำหรับ Android ARM64](https://cyberapi.carwraman.shop/download/center/) · [English Download Center](https://cyberapi.carwraman.shop/download/center/en/)
+<p align="center">จัดการมอดและเซฟ Stardew Valley แล้วเปิดห้องเล่นกับเพื่อนบน Android</p>
+
+<p align="center">
+  <a href="https://cyberapi.carwraman.shop/download/kpzi-mod-manager-1.0.50-arm64.apk"><strong>ดาวน์โหลด APK 1.0.50</strong></a>
+  · Android ARM64 · 49.71 MB<br>
+  <a href="https://cyberapi.carwraman.shop/download/center/">หน้าดาวน์โหลดภาษาไทย</a>
+  · <a href="https://cyberapi.carwraman.shop/download/center/en/">English Download Center</a><br>
+  ผู้พัฒนา <a href="https://t.me/cysmcsppk"><strong>Kpzi · @cysmcsppk บน Telegram</strong></a>
+</p>
+
+เล่นพร้อมมอดได้เมื่อมี Stardew Valley และ SMAPI Android บนเครื่อง
+
+## ภาพตัวอย่างแอป
+
+<p align="center">
+  <a href="docs/screenshots/home-th.webp"><img src="docs/screenshots/home-th.webp" alt="หน้าหลักพร้อมปุ่มเล่นผ่าน KPZI" width="31%"></a>
+  <a href="docs/screenshots/my-mods-th.webp"><img src="docs/screenshots/my-mods-th.webp" alt="หน้ามอดของฉันพร้อมตัวกรองและปุ่มนำเข้า" width="31%"></a>
+  <a href="docs/screenshots/required-mods-th.webp"><img src="docs/screenshots/required-mods-th.webp" alt="หน้าตรวจมอดก่อนเข้าห้องเล่นกับเพื่อน" width="31%"></a>
+</p>
+
+<p align="center">หน้าหลัก · มอดของฉัน · ตรวจมอดก่อนเข้าห้อง</p>
 
 ## มีอะไรใหม่ใน 1.0.50
 
