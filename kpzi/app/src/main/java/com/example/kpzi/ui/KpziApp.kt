@@ -603,6 +603,7 @@ fun KpziApp(viewModel: KpziViewModel) {
                                 composable(KpziRoutes.SETTINGS) {
                                     SettingsScreen(
                                         onLanguageChange = viewModel::setAppLanguage,
+                                        onShowPlayerNameTagsChange = viewModel::setShowPlayerNameTags,
                                         settings = settings,
                                         smapiStatus = smapiStatus,
                                         userProfile = userProfile,

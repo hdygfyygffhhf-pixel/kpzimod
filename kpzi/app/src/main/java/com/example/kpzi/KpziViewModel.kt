@@ -1078,6 +1078,10 @@ class KpziViewModel(
         viewModelScope.launch { container.settingsPreferences.setThemeMode(mode) }
     }
 
+    fun setShowPlayerNameTags(enabled: Boolean) {
+        viewModelScope.launch { container.settingsPreferences.setShowPlayerNameTags(enabled) }
+    }
+
     fun saveSafModsFolder(uri: Uri) {
         viewModelScope.launch {
             container.settingsPreferences.setSafModsUri(uri.toString())

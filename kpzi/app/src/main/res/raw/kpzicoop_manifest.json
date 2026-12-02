@@ -1,7 +1,7 @@
 {
   "Name": "Kpzi Co-op",
   "Author": "Kpzi",
-  "Version": "1.2.4",
+  "Version": "1.2.5",
   "Description": "เล่นด้วยกันผ่าน Kpzi Mod Manager: เปิดโหมด co-op อัตโนมัติและต่อผ่านเซิร์ฟเวอร์ตัวกลาง",
   "UniqueID": "Kpzi.Coop",
   "EntryDll": "KpziCoop.dll",

@@ -7,8 +7,8 @@
 <p align="center">จัดการมอดและเซฟ Stardew Valley แล้วเปิดห้องเล่นกับเพื่อนบน Android</p>
 
 <p align="center">
-  <a href="https://github.com/hdygfyygffhhf-pixel/kpzimod/releases/download/v1.0.50/kpzi-mod-manager-1.0.50-arm64.apk"><strong>ดาวน์โหลด APK 1.0.50 จาก GitHub</strong></a>
-  · Android ARM64 · 49.71 MB<br>
+  <a href="https://github.com/hdygfyygffhhf-pixel/kpzimod/releases/download/v1.0.51/kpzi-mod-manager-1.0.51-arm64.apk"><strong>ดาวน์โหลด APK 1.0.51 จาก GitHub</strong></a>
+  · Android ARM64 · 49.73 MB<br>
   <a href="https://github.com/hdygfyygffhhf-pixel/kpzimod/releases">ดูทุกเวอร์ชันบน GitHub</a>
   · <a href="https://cyberapi.carwraman.shop/download/center/">หน้าดาวน์โหลดภาษาไทย</a>
   · <a href="https://cyberapi.carwraman.shop/download/center/en/">English Download Center</a><br>
@@ -27,11 +27,11 @@
 
 <p align="center">หน้าหลัก · มอดของฉัน · ตรวจมอดก่อนเข้าห้อง</p>
 
-## มีอะไรใหม่ใน 1.0.50
+## มีอะไรใหม่ใน 1.0.51
 
-- แตะภาพปกหรือภาพตัวอย่างในหน้ารายละเอียดมอดเพื่อดูเต็มจอ ซูม และบันทึกลงเครื่อง
-- กดค้างที่การ์ดมอดเพื่อเลือกหลายรายการ แล้วเปิดใช้ ปิดใช้ หรือลบพร้อมกัน
-- เลือกไอคอนหมวดที่สร้างเองได้ 149 แบบ พร้อมค้นหาชื่อภาษาไทยหรืออังกฤษ
+- ป้ายชื่อไทยและอังกฤษจะแสดงเหนือผู้เล่นคนอื่นที่อยู่ในแมพเดียวกันและอยู่ในจอ พร้อมมงกุฎสีทองสำหรับเจ้าของห้อง
+- ไมค์สีเขียวขึ้นเมื่อเพื่อนเปิดไมค์ และมีคลื่นเสียงขณะกำลังพูด สถานะเสียงเหนือหัวจะแสดงเมื่อเพื่อนคนนั้นใช้รุ่น 1.0.51 ขึ้นไป
+- เปิดหรือปิดได้ที่ **ตั้งค่า → ตั้งค่าเกม → ป้ายชื่อผู้เล่นในเกม**
 
 อ่าน [ประวัติการอัปเดต](CHANGELOG.md), [เครดิตผู้พัฒนาและบริการ API](CREDITS.md), [วิธีบิลด์](BUILDING.md) และ [ประกาศสัญญาอนุญาต](NOTICE.md)
 

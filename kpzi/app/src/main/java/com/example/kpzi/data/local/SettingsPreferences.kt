@@ -29,6 +29,7 @@ data class UserSettings(
     val longestSessionSeconds: Long = 0L,
     val lastPlayedEpochMs: Long? = null,
     val appLanguage: AppLanguage = AppLanguage.THAI,
+    val showPlayerNameTags: Boolean = true,
 )
 
 data class StoppedPlaySession(
@@ -49,6 +50,7 @@ class SettingsPreferences(private val context: Context, private val processId: S
         UserSettings(
             themeMode = theme,
             appLanguage = AppLanguage.entries.firstOrNull { it.name == prefs[KEY_APP_LANGUAGE] } ?: AppLanguage.THAI,
+            showPlayerNameTags = prefs[KEY_SHOW_PLAYER_NAME_TAGS] ?: true,
             safModsUri = prefs[KEY_SAF_MODS_URI],
             safSavesUri = prefs[KEY_SAF_SAVES_URI],
             safLogUri = prefs[KEY_SAF_LOG_URI],
@@ -99,6 +101,10 @@ class SettingsPreferences(private val context: Context, private val processId: S
 
     suspend fun setAppLanguage(language: AppLanguage) {
         context.kpziDataStore.edit { it[KEY_APP_LANGUAGE] = language.name }
+    }
+
+    suspend fun setShowPlayerNameTags(enabled: Boolean) {
+        context.kpziDataStore.edit { it[KEY_SHOW_PLAYER_NAME_TAGS] = enabled }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -235,6 +241,7 @@ class SettingsPreferences(private val context: Context, private val processId: S
         val KEY_LAST_CONFIRMED = longPreferencesKey("game_timer_confirmed_end")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
+        val KEY_SHOW_PLAYER_NAME_TAGS = booleanPreferencesKey("show_player_name_tags")
         val KEY_SAF_MODS_URI = stringPreferencesKey("saf_mods_uri")
         val KEY_SAF_SAVES_URI = stringPreferencesKey("saf_saves_uri")
         val KEY_SAF_LOG_URI = stringPreferencesKey("saf_log_uri")

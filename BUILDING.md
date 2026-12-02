@@ -1,4 +1,4 @@
-# Build KPZI Mod Manager 1.0.50
+# Build KPZI Mod Manager 1.0.51
 
 The public Android ARM64 build combines the Kotlin Compose app with the pinned SMAPILoader .NET Android host.
 
@@ -20,10 +20,10 @@ export KPZI_JDK21=/path/to/jdk21
 export KPZI_GRADLE=/path/to/gradle-9.3.1/bin/gradle
 export KPZI_KEYSTORE=/path/to/local-debug.keystore
 
-bash kpzi/native-smapi/build.sh "$PWD/SMAPILoader" /path/to/game-refs "$PWD/kpzi-1.0.50-arm64.apk"
+bash kpzi/native-smapi/build.sh "$PWD/SMAPILoader" /path/to/game-refs "$PWD/kpzi-1.0.51-arm64.apk"
 ```
 
-The build uses the checked-in Kpzi Co-op binary by default. To rebuild it, supply `StardewValley.dll`, `StardewValley.GameData.dll`, `MonoGame.Framework.dll`, `StardewModdingAPI.dll`, `xTile.dll` and `Mono.Android.dll` with the references expected by [KpziCoop.csproj](KpziCoop/KpziCoop.csproj).
+The build uses the checked-in Kpzi Co-op binary by default. To rebuild it, supply `StardewValley.dll`, `StardewValley.GameData.dll`, `MonoGame.Framework.dll`, `StardewModdingAPI.dll`, `xTile.dll`, `Mono.Android.dll` and `Java.Interop.dll` with the references expected by [KpziCoop.csproj](KpziCoop/KpziCoop.csproj).
 
 ```bash
 dotnet build KpziCoop/KpziCoop.csproj -c Release -p:RefDir=/path/to/coop-refs

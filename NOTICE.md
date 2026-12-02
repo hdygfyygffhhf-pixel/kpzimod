@@ -1,7 +1,7 @@
-# KPZI Mod Manager 1.0.50 notices
+# KPZI Mod Manager 1.0.51 notices
 
 The Android app is licensed under the **GNU General Public License v3.0 only** (see `LICENSE`).
-The corresponding Android ARM64 APK is available from the [KPZI Download Center](https://cyberapi.carwraman.shop/download/center/).
+The corresponding Android ARM64 APK is available from the [KPZI Mod Manager v1.0.51 GitHub release](https://github.com/hdygfyygffhhf-pixel/kpzimod/releases/tag/v1.0.51).
 Project and external service credits are listed in [CREDITS.md](CREDITS.md).
 
 Stardew Valley © ConcernedApe. Kpzi Mod Manager is unofficial and is not affiliated with or endorsed by

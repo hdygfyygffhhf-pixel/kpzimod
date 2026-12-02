@@ -13,6 +13,9 @@
   <ItemGroup>
     <Compile Include="ModEntry.cs" />
     <Compile Include="RelayNet.cs" />
+    <Compile Include="PlayerNameTags.cs" />
+    <Compile Include="PlayerTagVoice.cs" />
+    <Compile Include="PlayerTagTextures.cs" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="StardewModdingAPI"><HintPath>$(RefDir)/StardewModdingAPI.dll</HintPath><Private>false</Private></Reference>
@@ -21,5 +24,6 @@
     <Reference Include="MonoGame.Framework"><HintPath>$(RefDir)/MonoGame.Framework.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="xTile"><HintPath>$(RefDir)/xTile.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Mono.Android"><HintPath>$(RefDir)/Mono.Android.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Java.Interop"><HintPath>$(RefDir)/Java.Interop.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 </Project>

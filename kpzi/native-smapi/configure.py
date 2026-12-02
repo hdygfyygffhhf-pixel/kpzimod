@@ -134,8 +134,8 @@ def configure(upstream, ui_archive, game_refs):
     properties = project.getroot().find("PropertyGroup")
     for key, value in {
         "ApplicationId": APP_ID,
-        "ApplicationDisplayVersion": "1.0.50",
-        "ApplicationVersion": "51",
+        "ApplicationDisplayVersion": "1.0.51",
+        "ApplicationVersion": "52",
         "AndroidLinkMode": "None",
     }.items():
         prop = properties.find(key)

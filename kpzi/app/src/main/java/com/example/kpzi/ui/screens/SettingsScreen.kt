@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
@@ -30,6 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -77,6 +81,7 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     modifier: Modifier = Modifier,
     onLanguageChange: (AppLanguage) -> Unit,
+    onShowPlayerNameTagsChange: (Boolean) -> Unit,
 ) {
     val ext = LocalKpziColors.current
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -102,6 +107,28 @@ fun SettingsScreen(
                     modifier = Modifier.padding(start = 6.dp),
                 )
                 KpziCard(modifier = Modifier.fillMaxWidth()) {
+                    val nameTagsTitle = tr("ป้ายชื่อผู้เล่นในเกม", "In-game player name tags")
+                    IosSettingsRow(
+                        icon = Icons.Rounded.Groups,
+                        badgeBg = ext.accentContainer,
+                        badgeTint = ext.accent,
+                        title = nameTagsTitle,
+                        subtitle = tr("แสดงชื่อและสถานะไมค์เหนือหัวเพื่อนในห้อง KPZI", "Show names and microphone status above other players in KPZI rooms"),
+                        trailingBadge = {
+                            Switch(
+                                checked = settings.showPlayerNameTags,
+                                onCheckedChange = onShowPlayerNameTagsChange,
+                                modifier = Modifier.testTag("settings_player_name_tags")
+                                    .semantics { contentDescription = nameTagsTitle },
+                            )
+                        },
+                        onClick = null,
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 44.dp, top = 8.dp, bottom = 8.dp),
+                        thickness = 0.6.dp,
+                        color = ext.border,
+                    )
                     IosSettingsRow(
                         icon = Icons.Rounded.FolderOpen,
                         badgeBg = ext.infoContainer,
@@ -415,7 +442,7 @@ private fun IosSettingsRow(
     badgeTint: Color,
     title: String,
     subtitle: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     trailingBadge: (@Composable () -> Unit)? = null,
 ) {
@@ -423,7 +450,7 @@ private fun IosSettingsRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -449,11 +476,13 @@ private fun IosSettingsRow(
         if (trailingBadge != null) {
             trailingBadge()
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = ext.mutedText,
-            modifier = Modifier.size(20.dp),
-        )
+        if (onClick != null) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = ext.mutedText,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }

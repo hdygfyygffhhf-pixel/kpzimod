@@ -30,6 +30,7 @@ import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.kpzi.data.local.SettingsPreferences
 import com.example.kpzi.ui.i18n.AppLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -38,16 +39,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import okhttp3.WebSocket
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 
 internal data class GameCommsSession(
     val code: String, val token: String, val memberId: Int, val chat: Boolean, val voice: Boolean,
     val language: AppLanguage = AppLanguage.THAI,
+    val createdAt: Long = 0L,
+    val showPlayerNameTags: Boolean = true,
 ) {
     companion object {
         fun decode(status: JSONObject, ticket: JSONObject, pid: Int, now: Long): GameCommsSession? {
@@ -65,7 +72,8 @@ internal data class GameCommsSession(
                 code != ticket.optString("code") || !code.matches(Regex("[0-9]{6}")) ||
                 !token.matches(Regex("[A-Za-z0-9_-]{32}")) || memberId < 1) return null
             val language = AppLanguage.entries.find { it.code == ticket.optString("uiLanguage") } ?: AppLanguage.THAI
-            return GameCommsSession(code, token, memberId, chat, voice, language)
+            return GameCommsSession(code, token, memberId, chat, voice, language,
+                ticket.optLong("createdAt"), ticket.optBoolean("showPlayerNameTags", true))
         }
 
         fun read(context: Context): GameCommsSession? = runCatching {
@@ -86,6 +94,8 @@ object GameCommsOverlay {
     @JvmStatic fun detach(activity: Activity) { overlays.remove(activity)?.close() }
     @JvmStatic fun micAllowed(activity: Activity) { overlays[activity]?.micResult(true) }
     @JvmStatic fun micDenied(activity: Activity) { overlays[activity]?.micResult(false) }
+    @JvmStatic fun nameTagSnapshot(code: String, member: Int, createdAt: Long, revision: Long): String? =
+        GamePlayerTagState.read(code, member, createdAt, revision)
 }
 
 internal fun Context.dp(n: Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
@@ -122,6 +132,7 @@ private class GameRoomControls(private val activity: Activity) : ServiceConnecti
     private var rosterLive = false
     private var rosterUnavailable = false
     private var players: List<CoopPlayer>? = null
+    private var showPlayerNameTags: Boolean? = null
     private var dialog: Dialog? = null
     private var voice: Messenger? = null
     private var binding = false
@@ -191,6 +202,16 @@ private class GameRoomControls(private val activity: Activity) : ServiceConnecti
     fun resume() {
         if (refresh != null) return
         refresh = scope.launch {
+            launch {
+                SettingsPreferences(activity.applicationContext).settingsFlow
+                    .map { it.showPlayerNameTags }
+                    .distinctUntilChanged()
+                    .catch { if (it !is IOException) throw it }
+                    .collect { enabled ->
+                        showPlayerNameTags = enabled
+                        publishPlayerTags()
+                    }
+            }
             while (true) {
                 val gameRoom = withContext(Dispatchers.IO) { GameCommsSession.read(activity) }
                 if (gameRoom != null && gameRoom != revoked) revoked = null
@@ -212,6 +233,7 @@ private class GameRoomControls(private val activity: Activity) : ServiceConnecti
     fun pause() {
         refresh?.cancel()
         refresh = null
+        GamePlayerTagState.clear(this)
         setSession(null)
     }
 
@@ -318,6 +340,7 @@ private class GameRoomControls(private val activity: Activity) : ServiceConnecti
     private fun setSession(current: GameCommsSession?) {
         if (current == session) return
         session = current
+        GamePlayerTagState.clear(this)
         rosterJob?.cancel()
         rosterJob = null
         rosterSocket?.cancel()
@@ -353,6 +376,7 @@ private class GameRoomControls(private val activity: Activity) : ServiceConnecti
             voice = null
         }
         render()
+        publishPlayerTags()
         rosterJob = scope.launch { watchRoster(current) }
     }
 
@@ -389,6 +413,7 @@ private class GameRoomControls(private val activity: Activity) : ServiceConnecti
                             rosterLive = false
                             rosterSocket = null
                             rosterUnavailable = true
+                            publishPlayerTags()
                             render()
                         }
                     }
@@ -408,6 +433,7 @@ private class GameRoomControls(private val activity: Activity) : ServiceConnecti
                             endRoom(room, false)
                         } else {
                             rosterUnavailable = true
+                            publishPlayerTags()
                             render()
                         }
                     }
@@ -427,7 +453,14 @@ private class GameRoomControls(private val activity: Activity) : ServiceConnecti
     private fun accept(lobby: CoopLobby) {
         players = lobby.players
         rosterUnavailable = false
+        publishPlayerTags()
         render()
+    }
+
+    private fun publishPlayerTags() {
+        val room = session ?: return
+        GamePlayerTagState.publish(this, room, showPlayerNameTags ?: room.showPlayerNameTags,
+            players.takeUnless { rosterUnavailable }, realtime = rosterLive)
     }
 
     private fun render() {

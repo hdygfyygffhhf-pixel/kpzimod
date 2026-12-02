@@ -62,10 +62,10 @@ object CoopLauncher {
         newFarm: Boolean = false,
     ) = withContext(Dispatchers.IO) {
         val dir = File(root(context), "kpzi-coop").apply { mkdirs() }
-        val language = try {
-            SettingsPreferences(context).settingsFlow.first().appLanguage
+        val settings = try {
+            SettingsPreferences(context).settingsFlow.first()
         } catch (_: IOException) {
-            AppLanguage.THAI
+            null
         }
         val body = JSONObject()
             .put("role", role)
@@ -74,7 +74,8 @@ object CoopLauncher {
             .put("memberId", ticket.memberId)
             .put("chatEnabled", ticket.room.chatEnabled)
             .put("voiceEnabled", ticket.room.voiceEnabled)
-            .put("uiLanguage", language.code)
+            .put("uiLanguage", (settings?.appLanguage ?: AppLanguage.THAI).code)
+            .put("showPlayerNameTags", settings?.showPlayerNameTags ?: true)
             .put("relayHost", ticket.relay.host)
             .put("relayPort", ticket.relay.port)
             .put("relayWs", ticket.relay.ws)

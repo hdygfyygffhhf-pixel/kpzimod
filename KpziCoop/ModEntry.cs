@@ -40,6 +40,8 @@ namespace KpziCoop
         public int maxPlayers = 4;
         public long createdAt;
         public string playerName = "";
+        public int memberId;
+        public bool showPlayerNameTags = true;
 
         /// <summary>Hand-written parser: does not depend on reflection-based JSON serialization.</summary>
         public static CoopSession Parse(string json)
@@ -54,13 +56,15 @@ namespace KpziCoop
                 relayWs = S("relayWs"), transport = S("transport"), saveSlot = S("saveSlot"), roomName = S("roomName"),
                 newFarm = r.TryGetProperty("newFarm", out var newFarm) && newFarm.ValueKind == JsonValueKind.True,
                 maxPlayers = (int)Math.Clamp(L("maxPlayers"), 2, MaxRoomPlayers), createdAt = L("createdAt"), playerName = S("playerName"),
+                memberId = (int)Math.Clamp(L("memberId"), 0, int.MaxValue),
+                showPlayerNameTags = !r.TryGetProperty("showPlayerNameTags", out var tags) || tags.ValueKind != JsonValueKind.False,
             };
         }
     }
 
     public sealed class ModEntry : Mod
     {
-        public const string Version = "1.2.4";
+        public const string Version = "1.2.5";
         private const int MapStarterCabins = 7;
         private static readonly HttpClient RoomApi = new() { Timeout = TimeSpan.FromSeconds(8) };
         private const string RoomApiBase = "https://cyberapi.carwraman.shop/api/coop/rooms/";
@@ -97,6 +101,7 @@ namespace KpziCoop
             TitleMenu.OnCreatedNewCharacter += OnCreatedFarmCharacter;
             helper.Events.GameLoop.ReturnedToTitle += (_, _) => StopNet("returned_to_title");
             helper.Events.Display.Rendered += OnRendered;
+            new PlayerNameTags(helper, Monitor, () => active).Subscribe();
         }
 
         private void OnSaveLoaded()
