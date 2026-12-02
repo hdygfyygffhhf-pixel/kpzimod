@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://cyberapi.carwraman.shop/download/kpzi-mod-manager-1.0.50-arm64.apk"><img src="kpzi/app/src/main/res/mipmap-xxxhdpi/kpzi_launcher_round.png" alt="ไอคอน KPZI Mod Manager" width="104"></a>
+  <a href="https://github.com/hdygfyygffhhf-pixel/kpzimod/releases/latest"><img src="kpzi/app/src/main/res/mipmap-xxxhdpi/kpzi_launcher_round.png" alt="ไอคอน KPZI Mod Manager" width="104"></a>
 </p>
 
 <h1 align="center">KPZI Mod Manager</h1>
@@ -7,9 +7,10 @@
 <p align="center">จัดการมอดและเซฟ Stardew Valley แล้วเปิดห้องเล่นกับเพื่อนบน Android</p>
 
 <p align="center">
-  <a href="https://cyberapi.carwraman.shop/download/kpzi-mod-manager-1.0.50-arm64.apk"><strong>ดาวน์โหลด APK 1.0.50</strong></a>
+  <a href="https://github.com/hdygfyygffhhf-pixel/kpzimod/releases/download/v1.0.50/kpzi-mod-manager-1.0.50-arm64.apk"><strong>ดาวน์โหลด APK 1.0.50 จาก GitHub</strong></a>
   · Android ARM64 · 49.71 MB<br>
-  <a href="https://cyberapi.carwraman.shop/download/center/">หน้าดาวน์โหลดภาษาไทย</a>
+  <a href="https://github.com/hdygfyygffhhf-pixel/kpzimod/releases">ดูทุกเวอร์ชันบน GitHub</a>
+  · <a href="https://cyberapi.carwraman.shop/download/center/">หน้าดาวน์โหลดภาษาไทย</a>
   · <a href="https://cyberapi.carwraman.shop/download/center/en/">English Download Center</a><br>
   ผู้พัฒนา <a href="https://t.me/cysmcsppk"><strong>Kpzi · @cysmcsppk บน Telegram</strong></a>
 </p>
