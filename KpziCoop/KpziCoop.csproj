@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <AssemblyName>KpziCoop</AssemblyName>
+    <RootNamespace>KpziCoop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <NoWarn>CS1591;MSB3277;CA1416;CS8618;CS8625;CS8600;CS8602;CS8603</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="ModEntry.cs" />
+    <Compile Include="RelayNet.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="StardewModdingAPI"><HintPath>$(RefDir)/StardewModdingAPI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="StardewValley"><HintPath>$(RefDir)/StardewValley.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="StardewValley.GameData"><HintPath>$(RefDir)/StardewValley.GameData.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MonoGame.Framework"><HintPath>$(RefDir)/MonoGame.Framework.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="xTile"><HintPath>$(RefDir)/xTile.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Mono.Android"><HintPath>$(RefDir)/Mono.Android.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
