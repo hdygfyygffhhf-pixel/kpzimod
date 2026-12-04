@@ -1,0 +1,313 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 120 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage in ['th', 'en'])) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'preferredLanguage', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    function isValidPlayerCard(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 60 &&
+             (!('displayNameLower' in data) || (data.displayNameLower is string && data.displayNameLower.size() >= 1 && data.displayNameLower.size() <= 120)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.friendCode is string &&
+             data.friendCode.matches('^[A-Z0-9]{6,12}$') &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /player_cards/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() &&
+                     request.query.limit != null &&
+                     request.query.limit <= 5;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'friendCode', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'displayNameLower', 'photoUrl', 'friendCode', 'createdAt', 'updatedAt']) &&
+                       incoming().userId == userId &&
+                       isValidPlayerCard(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidPlayerCard(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().friendCode == existing().friendCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'displayNameLower', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    function isValidFriendship(data) {
+      return data.participantUids is list &&
+             data.participantUids.size() == 2 &&
+             data.requesterId is string &&
+             data.requesterId.size() >= 1 &&
+             data.requesterId.size() <= 128 &&
+             data.recipientId is string &&
+             data.recipientId.size() >= 1 &&
+             data.recipientId.size() <= 128 &&
+             data.requesterId != data.recipientId &&
+             data.requesterId in data.participantUids &&
+             data.recipientId in data.participantUids &&
+             data.requesterName is string &&
+             data.requesterName.size() >= 1 &&
+             data.requesterName.size() <= 60 &&
+             (!('requesterPhotoUrl' in data) || (data.requesterPhotoUrl is string && data.requesterPhotoUrl.size() <= 500)) &&
+             data.requesterFriendCode is string &&
+             data.requesterFriendCode.matches('^[A-Z0-9]{6,12}$') &&
+             data.recipientName is string &&
+             data.recipientName.size() >= 1 &&
+             data.recipientName.size() <= 60 &&
+             (!('recipientPhotoUrl' in data) || (data.recipientPhotoUrl is string && data.recipientPhotoUrl.size() <= 500)) &&
+             data.recipientFriendCode is string &&
+             data.recipientFriendCode.matches('^[A-Z0-9]{6,12}$') &&
+             data.status is string &&
+             data.status in ['PENDING', 'ACCEPTED'] &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /friendships/{friendshipId} {
+      allow get: if isSignedIn() &&
+                    isValidId(friendshipId) &&
+                    request.auth.uid in existing().participantUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(friendshipId) &&
+                       incoming().keys().hasAll([
+                         'participantUids', 'requesterId', 'recipientId',
+                         'requesterName', 'requesterFriendCode',
+                         'recipientName', 'recipientFriendCode',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'participantUids', 'requesterId', 'recipientId',
+                         'requesterName', 'requesterPhotoUrl', 'requesterFriendCode',
+                         'recipientName', 'recipientPhotoUrl', 'recipientFriendCode',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().requesterId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       (friendshipId == incoming().requesterId + '_' + incoming().recipientId ||
+                        friendshipId == incoming().recipientId + '_' + incoming().requesterId) &&
+                       !blockedEither(incoming().requesterId, incoming().recipientId) &&
+                       isValidFriendship(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(friendshipId) &&
+                       request.auth.uid in existing().participantUids &&
+                       existing().status == 'PENDING' &&
+                       incoming().status == 'ACCEPTED' &&
+                       request.auth.uid == existing().recipientId &&
+                       !blockedEither(existing().requesterId, existing().recipientId) &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().requesterId == existing().requesterId &&
+                       incoming().recipientId == existing().recipientId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'recipientName', 'recipientPhotoUrl', 'updatedAt'
+                       ]) &&
+                       isValidFriendship(incoming());
+
+      allow delete: if isSignedIn() &&
+                       isValidId(friendshipId) &&
+                       request.auth.uid in existing().participantUids;
+    }
+    match /users/{ownerId}/blocked_friends/{targetId} {
+      allow read, delete: if isOwner(ownerId);
+      allow create, update: if isOwner(ownerId) && isValidId(targetId) && ownerId != targetId &&
+                            incoming().keys().hasOnly(['createdAt', 'displayName']) && incoming().createdAt == request.time &&
+                            (!('displayName' in incoming()) ||
+                              (incoming().displayName is string && incoming().displayName.size() <= 60));
+    }
+
+    match /users/{ownerId}/friend_options/{targetId} {
+      allow read, delete: if isOwner(ownerId);
+      allow create, update: if isOwner(ownerId) && isValidId(targetId) &&
+                            incoming().keys().hasOnly(['muted', 'notifyOnline']) &&
+                            (!('muted' in incoming()) || incoming().muted is bool) &&
+                            (!('notifyOnline' in incoming()) || incoming().notifyOnline is bool);
+    }
+
+    match /users/{ownerId}/push_devices/{deviceId} {
+      allow read, delete: if isOwner(ownerId);
+      allow create, update: if isOwner(ownerId) && deviceId.matches('^[a-f0-9]{64}$') &&
+                            incoming().keys().hasOnly(['token', 'updatedAt']) &&
+                            incoming().token is string &&
+                            incoming().token.size() >= 20 && incoming().token.size() <= 4096 &&
+                            incoming().updatedAt == request.time;
+    }
+
+    function blockedEither(a, b) {
+      return exists(/databases/$(database)/documents/users/$(a)/blocked_friends/$(b)) ||
+             exists(/databases/$(database)/documents/users/$(b)/blocked_friends/$(a));
+    }
+
+    function acceptedAt(path, a, b) {
+      return exists(path) && get(path).data.status == 'ACCEPTED' &&
+             a in get(path).data.participantUids && b in get(path).data.participantUids;
+    }
+
+    function areFriends(a, b) {
+      return (acceptedAt(/databases/$(database)/documents/friendships/$(a + '_' + b), a, b) ||
+              acceptedAt(/databases/$(database)/documents/friendships/$(b + '_' + a), a, b)) &&
+             !blockedEither(a, b);
+    }
+
+    match /kpzi_friend_presence/{ownerId} {
+      allow get: if isSignedIn() && (isOwner(ownerId) || areFriends(request.auth.uid, ownerId));
+      allow create, update: if isOwner(ownerId) && isValidId(ownerId) &&
+        incoming().keys().hasOnly(['updatedAt', 'lastActive', 'playingSince', 'roomCode', 'roomCreatedAt']) &&
+        incoming().updatedAt == request.time &&
+        incoming().lastActive is timestamp && incoming().lastActive <= request.time + duration.value(2, 'm') &&
+        (incoming().playingSince == null ||
+          (incoming().playingSince is timestamp && incoming().playingSince <= request.time + duration.value(2, 'm'))) &&
+        (incoming().roomCode == null || (incoming().roomCode is string && incoming().roomCode.matches('^[0-9]{6}$'))) &&
+        incoming().roomCreatedAt is int && incoming().roomCreatedAt >= 0;
+      allow delete: if isOwner(ownerId);
+    }
+
+    function currentHostRoom(data, hostId) {
+      let path = /databases/$(database)/documents/kpzi_friend_presence/$(hostId);
+      return exists(path) && get(path).data.roomCode == data.code &&
+             get(path).data.roomCreatedAt == data.roomCreatedAt &&
+             get(path).data.updatedAt + duration.value(150, 's') > request.time;
+    }
+
+    function validGrant(grant) {
+      return grant is string && grant.matches('^[A-Za-z0-9_-]{43}$');
+    }
+
+    function validNewRoomAction(id, data) {
+      return data.keys().hasOnly(['from', 'to', 'kind', 'code', 'roomCreatedAt', 'status', 'grant', 'createdAt', 'expiresAt']) &&
+             isValidId(data.from) && isValidId(data.to) && data.from != data.to &&
+             data.from == request.auth.uid && data.status == 'PENDING' &&
+             data.code is string && data.code.matches('^[0-9]{6}$') &&
+             data.roomCreatedAt is int && data.roomCreatedAt >= 0 &&
+             data.kind in ['INVITE', 'REQUEST'] &&
+             id == data.code + '_' + data.from + '_' + data.to + '_' + data.kind &&
+             areFriends(data.from, data.to) &&
+             currentHostRoom(data, data.kind == 'INVITE' ? data.from : data.to) &&
+             (data.grant == null || (data.kind == 'INVITE' && validGrant(data.grant))) &&
+             data.createdAt == request.time && data.expiresAt is timestamp &&
+             data.expiresAt > request.time && data.expiresAt <= request.time + duration.value(10, 'm');
+    }
+
+    match /kpzi_friend_room_actions/{id} {
+      allow read: if isSignedIn() && (request.auth.uid == existing().from || request.auth.uid == existing().to);
+      allow create: if isSignedIn() && validNewRoomAction(id, incoming());
+      allow update: if isSignedIn() && (
+        ((existing().expiresAt <= request.time || existing().status in ['DISMISSED', 'CANCELLED']) && validNewRoomAction(id, incoming())) ||
+        (existing().expiresAt > request.time && request.auth.uid in [existing().from, existing().to] && (
+          (incoming().status == 'DISMISSED' && incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+          (request.auth.uid == existing().from && existing().status == 'PENDING' &&
+           incoming().status == 'CANCELLED' && incoming().grant == null &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'grant'])) ||
+          (existing().kind == 'REQUEST' && existing().status == 'PENDING' && request.auth.uid == existing().to &&
+           incoming().status == 'APPROVED' && validGrant(incoming().grant) &&
+           areFriends(existing().from, existing().to) && currentHostRoom(existing(), existing().to) &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'grant']))
+        ))
+      );
+    }
+
+    function hasAcceptedFriendship(path, ownerId) {
+      return exists(path) &&
+             get(path).data.status == 'ACCEPTED' &&
+             ownerId in get(path).data.participantUids &&
+             request.auth.uid in get(path).data.participantUids;
+    }
+
+    match /kpzi_relay_presence/{ownerId} {
+      allow get: if isSignedIn() && (
+        isOwner(ownerId) ||
+        (!blockedEither(request.auth.uid, ownerId) && (hasAcceptedFriendship(
+          /databases/$(database)/documents/friendships/$(ownerId + '_' + request.auth.uid), ownerId
+        ) ||
+        hasAcceptedFriendship(
+          /databases/$(database)/documents/friendships/$(request.auth.uid + '_' + ownerId), ownerId
+        )))
+      );
+      allow list: if false;
+      allow create, update: if isOwner(ownerId) &&
+                            request.resource.data.keys().hasOnly(['code', 'updatedAt']) &&
+                            request.resource.data.code is string &&
+                            request.resource.data.code.matches('^[0-9]{6}$') &&
+                            request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(ownerId);
+    }
+  }
+}

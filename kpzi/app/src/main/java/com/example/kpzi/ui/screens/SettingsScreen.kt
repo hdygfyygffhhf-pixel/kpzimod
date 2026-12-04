@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.DarkMode
@@ -82,6 +83,9 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onLanguageChange: (AppLanguage) -> Unit,
     onShowPlayerNameTagsChange: (Boolean) -> Unit,
+    googleDisplayName: String? = null,
+    onOpenGoogleAccount: (() -> Unit)? = null,
+    onOpenFriends: (() -> Unit)? = null,
 ) {
     val ext = LocalKpziColors.current
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -196,6 +200,28 @@ fun SettingsScreen(
                     modifier = Modifier.padding(start = 6.dp),
                 )
                 KpziCard(modifier = Modifier.fillMaxWidth()) {
+                    if (onOpenGoogleAccount != null) {
+                        IosSettingsRow(
+                            icon = Icons.Rounded.AccountCircle,
+                            badgeBg = ext.accentContainer,
+                            badgeTint = ext.onAccentContainer,
+                            title = tr("บัญชี Google", "Google account"),
+                            subtitle = googleDisplayName ?: tr("เข้าสู่ระบบเพื่อใช้เมนูเพื่อน", "Sign in to use Friends"),
+                            onClick = onOpenGoogleAccount,
+                            modifier = Modifier.testTag("settings_google_account"),
+                        )
+                    }
+                    if (onOpenFriends != null) {
+                        IosSettingsRow(
+                            icon = Icons.Rounded.Group,
+                            badgeBg = ext.accentContainer,
+                            badgeTint = ext.onAccentContainer,
+                            title = tr("เพื่อน", "Friends"),
+                            subtitle = tr("รหัสเพื่อน คำขอ และห้อง Co-op", "Friend codes, requests, and Co-op rooms"),
+                            onClick = onOpenFriends,
+                            modifier = Modifier.testTag("settings_friends"),
+                        )
+                    }
                     IosSettingsRow(
                         icon = Icons.Rounded.AccountCircle,
                         badgeBg = ext.accentContainer,

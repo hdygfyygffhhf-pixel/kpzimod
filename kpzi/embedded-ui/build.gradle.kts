@@ -13,13 +13,14 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
   defaultConfig {
     minSdk = 28
-    buildConfigField("String", "VERSION_NAME", "\"1.0.50\"")
-    buildConfigField("int", "VERSION_CODE", "51")
+    buildConfigField("String", "VERSION_NAME", "\"1.0.57\"")
+    buildConfigField("int", "VERSION_CODE", "58")
     manifestPlaceholders["applicationId"] = "com.aistudio.kpzimodmanager.svkpmz"
   }
   sourceSets.named("main") {
     kotlin.srcDir(appProject.file("src/main/java"))
     res.srcDir(appProject.file("src/main/res"))
+    res.srcDir(appProject.layout.buildDirectory.dir("generated/res/processReleaseGoogleServices").get().asFile)
     assets.srcDir(appProject.file("src/main/assets"))
     manifest.srcFile(appProject.file("src/main/AndroidManifest.xml"))
   }
@@ -39,6 +40,10 @@ dependencies {
       add(configuration, dependency.copy())
     }
   }
+}
+
+tasks.named("preBuild") {
+  dependsOn(appProject.tasks.named("processReleaseGoogleServices"))
 }
 
 tasks.register<Zip>("packageSmapiUi") {

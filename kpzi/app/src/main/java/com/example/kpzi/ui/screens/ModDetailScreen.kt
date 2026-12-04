@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
@@ -77,6 +79,8 @@ fun ModDetailScreen(
     onDownloadFile: (NexusModDetail, NexusModFile?) -> Unit,
     onOpenOriginalUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
 ) {
     val ext = LocalKpziColors.current
     val detail = state.detail
@@ -166,16 +170,31 @@ fun ModDetailScreen(
                                 )
                             }
                         }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0x99292723),
-                        ) {
-                            IconButton(onClick = { onOpenOriginalUrl(detail.nexusUrl) }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                    contentDescription = "เปิดหน้าต้นฉบับ Nexus Mods",
-                                    tint = Color.White,
-                                )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (onToggleFavorite != null) {
+                                IconButton(
+                                    onClick = onToggleFavorite,
+                                    modifier = Modifier.testTag("detail_favorite_button"),
+                                ) {
+                                    Icon(
+                                        if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = if (isFavorite) tr("นำออกจากรายการโปรด", "Remove from favorites")
+                                            else tr("เพิ่มในรายการโปรด", "Add to favorites"),
+                                        tint = Color.White,
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0x99292723),
+                            ) {
+                                IconButton(onClick = { onOpenOriginalUrl(detail.nexusUrl) }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                        contentDescription = "เปิดหน้าต้นฉบับ Nexus Mods",
+                                        tint = Color.White,
+                                    )
+                                }
                             }
                         }
                     }

@@ -41,6 +41,7 @@ class CoopStartGateScreenshotTest {
     )
     private val current = androidx.compose.runtime.mutableStateOf<CoopUiState?>(null)
     private var contentSet = false
+    private var onInviteFriends: (() -> Unit)? = null
 
     private fun room(started: Boolean = false) = CoopRoom("482913", "ทุ่งดาวกระจาย 🌻", 2, 4, "open", started, false, "1.6.15.3", "Vghh", "coop", "standard", true, false)
     private fun lobby(friendReady: Boolean, started: Boolean = false, youId: Int = 1) = CoopLobby(
@@ -58,7 +59,7 @@ class CoopStartGateScreenshotTest {
                 val s = current.value ?: return@setContent
                 KpziTheme(themeMode = ThemeMode.LIGHT) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                        PlayTogetherScreen(s, "Stardew Valley 1.6.15.3 · SMAPI พร้อม", noop)
+                        PlayTogetherScreen(s, "Stardew Valley 1.6.15.3 · SMAPI พร้อม", noop, onInviteFriends = onInviteFriends)
                         CoopLaunchOverlay(s, onCancel = {})
                     }
                 }
@@ -154,6 +155,16 @@ class CoopStartGateScreenshotTest {
         shot("comms-chat-and-voice", state.copy(lobby = lobby.copy(room = lobby.room.copy(chatEnabled = true, voiceEnabled = true))))
         compose.onNodeWithTag("coop_room_chat").performScrollTo().assertExists()
         compose.onNodeWithTag("coop_room_mic").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun hostCanOpenFriendPickerFromRoom() {
+        var opened = false
+        onInviteFriends = { opened = true }
+        compose.mainClock.autoAdvance = false
+        shot("host-invite-friends", CoopUiState(panelOpen = true, screen = CoopScreen.LOBBY, active = active("host"), lobby = lobby(friendReady = true)))
+        compose.onNodeWithTag("coop_lobby_invite_friends").performScrollTo().assertIsEnabled().performClick()
+        org.junit.Assert.assertTrue(opened)
     }
 
     @Test

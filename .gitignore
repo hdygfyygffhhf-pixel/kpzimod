@@ -30,3 +30,7 @@ debug.keystore
 **/obj/
 **/build/
 __pycache__/
+kpzi/app/google-services.json
+
+# Local backend dependencies
+node_modules

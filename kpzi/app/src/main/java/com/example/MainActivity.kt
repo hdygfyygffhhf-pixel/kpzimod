@@ -13,6 +13,13 @@ import com.example.kpzi.ui.KpziApp
 
 class MainActivity : ComponentActivity() {
 
+    internal var onKpziInteraction: (() -> Unit)? = null
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        onKpziInteraction?.invoke()
+    }
+
     private val container by lazy { KpziContainer.getInstance(applicationContext) }
     private val viewModel: KpziViewModel by viewModels { KpziViewModel.Factory(container) }
 

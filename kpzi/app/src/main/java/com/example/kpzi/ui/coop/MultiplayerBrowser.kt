@@ -1,5 +1,6 @@
 package com.example.kpzi.ui.coop
 
+import com.example.kpzi.ui.i18n.tr
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -36,6 +37,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
@@ -383,6 +385,10 @@ private fun BrowserHeading(
                     if (!compact) BrowserSubtitle(colors)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)) {
+                    actions.openFriends?.let { openFriends ->
+                        BrowserIcon(Icons.Rounded.Group, tr("เพื่อน", "Friends"), colors, colors.surface,
+                            Modifier.testTag("coop_friends"), size = buttonSize, onClick = openFriends)
+                    }
                     BrowserIcon(Icons.Rounded.Pin, "เข้าร่วมด้วยรหัส", colors, colors.surface,
                         Modifier.testTag("coop_enter_code"), size = buttonSize, onClick = code)
                     BrowserIcon(Icons.Rounded.Search, "ค้นหาห้อง", colors, if (state.searchOpen) colors.accentTint else colors.surface,

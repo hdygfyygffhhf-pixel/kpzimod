@@ -124,7 +124,7 @@ class CoopController(
     private var launchJob: Job? = null
     /** room code whose game start was already triggered automatically for a friend */
     private var autoLaunchedCode: String? = null
-    private data class ModJoin(val code: String, val token: String?, val pin: String?)
+    private data class ModJoin(val code: String, val token: String?, val pin: String?, val friendGrant: String? = null)
     private var modJoin: ModJoin? = null
     private var reviewJob: Job? = null
 
@@ -479,7 +479,7 @@ class CoopController(
         val request = modJoin ?: return
         val review = _state.value.modReview ?: return
         if (review.check?.canJoin != true) return
-        join(request.code, request.token, request.pin)
+        join(request.code, request.token, request.pin, request.friendGrant)
     }
 
     fun currentModRules(): RoomModRules? = _state.value.modReview?.room?.modRules
@@ -544,10 +544,10 @@ class CoopController(
         if (s.codeInput.length == 6 && !s.busy) join(s.codeInput, pin = s.pinInput.ifBlank { null })
     }
 
-    fun join(code: String, rejoinToken: String? = null, pin: String? = null) {
+    fun join(code: String, rejoinToken: String? = null, pin: String? = null, friendGrant: String? = null) {
         val previous = _state.value
         if (previous.busy) return
-        val request = ModJoin(code, rejoinToken, pin)
+        val request = ModJoin(code, rejoinToken, pin, friendGrant)
         _state.update { it.copy(busy = true, error = null, modError = null, joiningRoomCode = code) }
         scope.launch(Dispatchers.Default) {
             var version: String? = null
@@ -560,14 +560,14 @@ class CoopController(
                 }
                 val ticket = if (known != null) {
                     val check = reviewForJoin(request, known) ?: return@launch
-                    net { api.joinRoom(code, playerName, check.installedGame.orEmpty(), rejoinToken, pin, check) }
+                    net { api.joinRoom(code, playerName, check.installedGame.orEmpty(), rejoinToken, pin, check, friendGrant) }
                 } else {
                     try {
-                        net { api.joinRoom(code, playerName, version.orEmpty(), rejoinToken, pin) }
+                        net { api.joinRoom(code, playerName, version.orEmpty(), rejoinToken, pin, friendGrant = friendGrant) }
                     } catch (e: CoopApiException) {
                         val room = e.room?.takeIf { e.error == "required_mods" && it.modRules != null } ?: throw e
                         val check = reviewForJoin(request, room) ?: return@launch
-                        net { api.joinRoom(code, playerName, check.installedGame.orEmpty(), rejoinToken, pin, check) }
+                        net { api.joinRoom(code, playerName, check.installedGame.orEmpty(), rejoinToken, pin, check, friendGrant) }
                     }
                 }
                 val active = ActiveRoom(ticket, "client", ticket.room.roomName ?: "ห้อง $code", null)
@@ -825,6 +825,7 @@ class CoopController(
             "pin_locked" -> "ใส่ PIN ผิดหลายครั้ง รอ 1 นาทีแล้วลองใหม่"
             "bad_pin_format" -> "PIN ต้องเป็นตัวเลข 6 หลัก"
             "full" -> e.room?.let { "ห้องเต็มแล้ว (👥 ${it.players}/${it.maxPlayers})" } ?: "ห้องเต็มแล้ว"
+            "friend_grant_expired" -> "คำเชิญหมดอายุหรือถูกใช้แล้ว กรุณาขอคำเชิญใหม่"
             "version_mismatch" -> "เวอร์ชันเกมไม่ตรงกับโฮสต์ (โฮสต์ ${e.hostVersion ?: "?"} · คุณ ${myVersion ?: "?"})"
             "not_ready" -> "เพื่อนยังไม่กดพร้อม รอให้เพื่อนกด \"พร้อม\" ก่อน"
             "rate_limited" -> "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่"

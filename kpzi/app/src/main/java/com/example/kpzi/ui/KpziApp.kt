@@ -1,5 +1,7 @@
 package com.example.kpzi.ui
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import android.app.Activity
 import android.Manifest
 import android.content.Intent
@@ -38,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -58,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.BackHandler
@@ -102,7 +106,20 @@ import com.example.kpzi.ui.components.KpziInstallSuccessDialog
 import com.example.kpzi.ui.components.ZipBatchDialog
 import com.example.kpzi.ui.components.KpziModInstallConfirmDialog
 import com.example.kpzi.ui.components.KpziSplashOverlay
+import com.example.kpzi.ui.i18n.AppLanguage
+import com.example.kpzi.ui.auth.SocialViewModel
+import com.example.kpzi.ui.auth.signOutFromGoogle
 import com.example.kpzi.ui.screens.CatalogScreen
+import com.example.kpzi.ui.screens.FriendActionsCallbacks
+import com.example.kpzi.ui.screens.FriendsActivity
+import com.example.kpzi.ui.screens.InviteFriendsPickerDialog
+import com.example.kpzi.ui.screens.SourceFriendEntry
+import com.example.kpzi.ui.screens.friendsPalette
+import com.example.kpzi.ui.screens.toSourceStatus
+import com.example.kpzi.data.remote.RoomActionKind
+import com.example.kpzi.ui.screens.FriendsProfile
+import com.example.kpzi.ui.screens.FriendsScreen
+import com.example.kpzi.ui.screens.GoogleAuthScreen
 import com.example.kpzi.ui.screens.ConflictDetectionScreen
 import com.example.kpzi.ui.screens.DownloadsScreen
 import com.example.kpzi.ui.screens.HomeScreen
@@ -125,7 +142,9 @@ object KpziRoutes {
     const val MY_MODS = "my_mods"
     const val DOWNLOADS = "downloads"
     const val SETTINGS = "settings"
-    const val MOD_DETAIL = "mod_detail/{modId}"
+    const val FRIENDS = "friends"
+    const val GOOGLE_ACCOUNT = "google_account"
+    const val MOD_DETAIL = "mod_detail/{modId}?translate={translate}"
     const val NEXUS_ACCOUNT = "nexus_account"
     const val SMAPI_MANAGER = "smapi_manager"
     const val SAVE_BACKUP = "save_backup"
@@ -148,6 +167,7 @@ internal data class BottomTab(
 
 internal val mainTabs = listOf(
     BottomTab(KpziRoutes.HOME, "หน้าหลัก", Icons.Outlined.Home, "Home", 0xFF059669, 0xFF34D399),
+    BottomTab(KpziRoutes.FRIENDS, "เพื่อน", Icons.Outlined.Group, "Friends", 0xFF0284C7, 0xFF38BDF8),
     BottomTab(KpziRoutes.CATALOG, "ค้นพบ", Icons.Outlined.Explore, "Discover", 0xFF0284C7, 0xFF38BDF8),
     BottomTab(KpziRoutes.MY_MODS, "มอดของฉัน", Icons.Outlined.Inventory2, "My Mods", 0xFFD97706, 0xFFFBBF24),
     BottomTab(KpziRoutes.PLAY_TOGETHER, "เล่นด้วยกัน", Icons.Outlined.SportsEsports, "Co-op", 0xFFDB2777, 0xFFF472B6),
@@ -170,6 +190,9 @@ fun KpziApp(viewModel: KpziViewModel) {
     val accountError by viewModel.accountError.collectAsStateWithLifecycle()
     val recentPlaySessions by viewModel.recentPlaySessions.collectAsStateWithLifecycle()
     val catalogState by viewModel.catalogState.collectAsStateWithLifecycle()
+    val favoriteMods by viewModel.favoriteMods.collectAsStateWithLifecycle()
+    val social: SocialViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val socialState by social.state.collectAsStateWithLifecycle()
     val modDetailState by viewModel.modDetailState.collectAsStateWithLifecycle()
     val pendingInstall by viewModel.pendingInstall.collectAsStateWithLifecycle()
     val zipBatch by viewModel.zipBatch.collectAsStateWithLifecycle()
@@ -189,8 +212,34 @@ fun KpziApp(viewModel: KpziViewModel) {
 
     val context = LocalContext.current
     val activity = context as? Activity
+    val accountRoom = coopState.active?.takeIf { it.role == "host" }?.let { active ->
+        coopState.lobby?.room?.takeIf { it.code == active.ticket.code } ?: active.ticket.room
+    }
+    val accountTicket = coopState.active?.takeIf { it.role == "host" }?.ticket
+    LaunchedEffect(accountRoom, accountTicket) { social.updateHostRoom(accountRoom, accountTicket) }
+    LaunchedEffect(coopState.active?.ticket?.code) { social.noteJoined(coopState.active?.ticket?.code) }
+    LaunchedEffect(settings.activePlaytimeStartMs) { social.updatePlaying(settings.activePlaytimeStartMs) }
+    LaunchedEffect(settings.appLanguage) {
+        social.setLanguage(if (settings.appLanguage == AppLanguage.ENGLISH) "en" else "th")
+    }
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
+    val rootScope = androidx.compose.runtime.rememberCoroutineScope()
+    var pendingFriendInvite by rememberSaveable(socialState.user?.uid) { mutableStateOf<String?>(null) }
+    var friendInboxSignal by rememberSaveable { mutableStateOf(0) }
+    var lobbyInviteCode by rememberSaveable { mutableStateOf<String?>(null) }
+    var lobbyInviteFeedback by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(accountRoom?.code) {
+        if (accountRoom?.code != lobbyInviteCode) lobbyInviteCode = null
+    }
+    LaunchedEffect(accountTicket?.code, pendingFriendInvite, socialState.friends, socialState.busy) {
+        val friend = socialState.friends.firstOrNull { it.friendUid == pendingFriendInvite } ?: return@LaunchedEffect
+        if (accountTicket == null || socialState.busy) return@LaunchedEffect
+        pendingFriendInvite = null
+        social.invite(friend) { th, en ->
+            rootScope.launch { snackbarHostState.showSnackbar(if (settings.appLanguage == AppLanguage.ENGLISH) en else th) }
+        }
+    }
     var launchBlockedReason by remember { mutableStateOf<String?>(null) }
     var pendingRestoreBackup by remember { mutableStateOf<SaveBackupInfo?>(null) }
     var pendingExportBackup by remember { mutableStateOf<SaveBackupInfo?>(null) }
@@ -232,6 +281,7 @@ fun KpziApp(viewModel: KpziViewModel) {
             deleteFarm = c::deleteFarm, selectNewFarm = c::selectNewFarm,
             setRoomChat = c::setCreateChatEnabled, setRoomVoice = c::setCreateVoiceEnabled,
             refreshBrowser = c::refreshBrowser,
+            openFriends = { navController.navigate(KpziRoutes.FRIENDS) { launchSingleTop = true } },
             modControls = com.example.kpzi.ui.coop.RoomModActions(
                 c::setRequiredModsEnabled, c::setExactModVersions, c::setOnlyAllowedMods, c::toggleRequiredMod,
                 c::selectAllRequiredMods, c::setRequiredModLink, c::refreshModReview, c::confirmReviewedJoin,
@@ -344,6 +394,8 @@ fun KpziApp(viewModel: KpziViewModel) {
         }
     }
 
+    LaunchedEffect(notificationsAllowed) { if (notificationsAllowed) social.registerNotifications() }
+
     LaunchedEffect(isSplashVisible) {
         if (!isSplashVisible && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsAllowed) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -355,6 +407,7 @@ fun KpziApp(viewModel: KpziViewModel) {
         val route = when (target) {
             "downloads" -> KpziRoutes.DOWNLOADS
             "home" -> KpziRoutes.HOME
+            "friends_inbox" -> KpziRoutes.FRIENDS.also { friendInboxSignal++ }
             else -> target
         }
         navController.navigate(route) {
@@ -392,17 +445,34 @@ fun KpziApp(viewModel: KpziViewModel) {
     DisposableEffect(coopLifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_START -> viewModel.coop.setForeground(true)
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> viewModel.coop.setForeground(false)
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    viewModel.coop.setForeground(true)
+                    social.setForeground(true)
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    viewModel.coop.setForeground(false)
+                    social.setForeground(false)
+                }
                 else -> Unit
             }
         }
         coopLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { coopLifecycleOwner.lifecycle.removeObserver(observer) }
+        val managerActivity = activity as? com.example.MainActivity
+        managerActivity?.onKpziInteraction = social::recordInteraction
+        onDispose {
+            managerActivity?.onKpziInteraction = null
+            coopLifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    LaunchedEffect(currentRoute, coopState.screen, accountTicket?.code) {
+        if (pendingFriendInvite != null && accountTicket == null &&
+            (currentRoute != KpziRoutes.PLAY_TOGETHER || coopState.screen == com.example.kpzi.coop.CoopScreen.HOME)) {
+            pendingFriendInvite = null
+        }
+    }
     val isModReview = currentRoute == KpziRoutes.PLAY_TOGETHER && coopState.screen == CoopScreen.CHECK_MODS
     val showMainNav = !isModReview && (mainTabs.any { it.route == currentRoute } || currentRoute == KpziRoutes.DOWNLOADS)
 
@@ -524,6 +594,14 @@ fun KpziApp(viewModel: KpziViewModel) {
                                         onOpenAccount = { navController.navigate(KpziRoutes.NEXUS_ACCOUNT) },
                                         onModClick = { modId -> navController.navigate(KpziRoutes.modDetail(modId)) },
                                         onModDownloadClick = { mod -> navController.navigate(KpziRoutes.modDetail(mod.modId)) },
+                                        favoriteModIds = remember(favoriteMods) { favoriteMods.mapTo(mutableSetOf()) { it.modId } },
+                                        cachedMods = favoriteMods,
+                                        onToggleFavoriteMod = viewModel::toggleFavoriteMod,
+                                        initialTranslateAll = settings.autoTranslateDescriptions,
+                                        onTranslateAllChanged = viewModel::setCatalogThaiTranslation,
+                                        onModOpenWithTranslation = { id, translate ->
+                                            navController.navigate(KpziRoutes.modDetail(id) + "?translate=$translate")
+                                        },
                                     )
                                 }
 
@@ -588,6 +666,183 @@ fun KpziApp(viewModel: KpziViewModel) {
                                         },
                                         actions = coopActions,
                                         installedGameVersion = detection?.takeIf { it.isGameInstalled }?.versionName,
+                                        onInviteFriends = { lobbyInviteFeedback = null; lobbyInviteCode = accountRoom?.code },
+                                    )
+                                    val hostingRoom = accountRoom
+                                    if (hostingRoom != null && hostingRoom.code == lobbyInviteCode &&
+                                        coopState.screen == CoopScreen.LOBBY && !hostingRoom.isClosed) {
+                                        val user = socialState.user
+                                        if (user == null) {
+                                            AlertDialog(
+                                                onDismissRequest = { lobbyInviteCode = null },
+                                                title = { Text(tr("เชิญเพื่อน", "Invite friends")) },
+                                                text = { Text(tr("เข้าสู่ระบบ Google เพื่อส่งคำเชิญจากห้องนี้",
+                                                    "Sign in with Google to send invites from this room.")) },
+                                                confirmButton = {
+                                                    TextButton(onClick = { navController.navigate(KpziRoutes.GOOGLE_ACCOUNT) }) {
+                                                        Text(tr("เข้าสู่ระบบ", "Sign in"))
+                                                    }
+                                                },
+                                                dismissButton = {
+                                                    TextButton(onClick = { lobbyInviteCode = null }) { Text(tr("ปิด", "Close")) }
+                                                },
+                                            )
+                                        } else {
+                                            DisposableEffect(social) {
+                                                social.setLobbyInviteVisible(true)
+                                                onDispose { social.setLobbyInviteVisible(false) }
+                                            }
+                                            val now by produceState(System.currentTimeMillis()) {
+                                                while (true) {
+                                                    delay(10_000)
+                                                    value = System.currentTimeMillis()
+                                                }
+                                            }
+                                            val sentUids = socialState.roomActions.filter {
+                                                it.kind == RoomActionKind.INVITE && it.from == user.uid &&
+                                                    it.code == hostingRoom.code && it.roomCreatedAtMs == hostingRoom.createdAtMs &&
+                                                    it.status == "PENDING" && it.expiresAtMs > now
+                                            }.mapTo(hashSetOf()) { it.to }
+                                            val friends = socialState.friends.map {
+                                                val presence = socialState.presences[it.friendUid]
+                                                SourceFriendEntry(
+                                                    friend = it, room = null,
+                                                    presenceStatus = presence?.status(now).toSourceStatus(),
+                                                    gameSessionStartedAtMs = presence?.playingSinceMs,
+                                                    lastSeenAtMs = presence?.lastSeenMs,
+                                                    notifyWhenOnline = it.friendUid in socialState.notifyOnline,
+                                                    muted = it.friendUid in socialState.muted,
+                                                    roomUnavailable = false,
+                                                )
+                                            }.sortedBy { it.presenceStatus.ordinal }
+                                            val error = when {
+                                                socialState.cloudError -> tr("โหลดรายชื่อเพื่อนไม่สำเร็จ", "Could not load your friends")
+                                                hostingRoom.hasPin && !socialState.privateAccessSupported ->
+                                                    tr("เซิร์ฟเวอร์ยังไม่รองรับการเชิญเข้าห้องส่วนตัว", "The server does not support private-room invites yet")
+                                                else -> null
+                                            }
+                                            val isEnglish = settings.appLanguage == AppLanguage.ENGLISH
+                                            InviteFriendsPickerDialog(
+                                                friends = friends,
+                                                activeHostRoom = hostingRoom,
+                                                allowOfflineInvites = settings.allowOfflineInvites,
+                                                palette = friendsPalette(LocalKpziColors.current.isDark),
+                                                isBusy = socialState.busy,
+                                                onInviteFriend = { selected ->
+                                                    social.invite(selected.friend) { th, en ->
+                                                        lobbyInviteFeedback = if (isEnglish) en else th
+                                                    }
+                                                },
+                                                onOpenMultiplayerToHost = {},
+                                                onDismiss = { lobbyInviteCode = null },
+                                                isLoading = socialState.loading,
+                                                errorMessage = error,
+                                                sentUids = sentUids,
+                                                feedback = lobbyInviteFeedback,
+                                                onRetry = if (socialState.cloudError) social::retrySync else null,
+                                                onAddFriends = {
+                                                    lobbyInviteCode = null
+                                                    navController.navigate(KpziRoutes.FRIENDS) { launchSingleTop = true }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+
+                                composable(KpziRoutes.FRIENDS) {
+                                    DisposableEffect(social) {
+                                        social.setFriendsVisible(true)
+                                        onDispose { social.setFriendsVisible(false) }
+                                    }
+                                    val isEnglish = settings.appLanguage == AppLanguage.ENGLISH
+                                    val scope = androidx.compose.runtime.rememberCoroutineScope()
+                                    val showMessage: (String) -> Unit = { message ->
+                                        scope.launch { snackbarHostState.showSnackbar(message) }
+                                    }
+                                    val showLocalizedMessage: (String, String) -> Unit = { th, en ->
+                                        showMessage(if (isEnglish) en else th)
+                                    }
+                                    val openCoop = {
+                                        if (!navController.popBackStack(KpziRoutes.PLAY_TOGETHER, inclusive = false)) {
+                                            navController.navigate(KpziRoutes.PLAY_TOGETHER) { launchSingleTop = true }
+                                        }
+                                    }
+                                    FriendsScreen(
+                                        profile = socialState.user?.let { FriendsProfile(it.uid, it.displayName, it.email, it.photoUrl?.toString()) },
+                                        myPlayerCard = socialState.playerCard,
+                                        friends = socialState.friends,
+                                        incomingRequests = socialState.incoming,
+                                        outgoingRequests = socialState.outgoing,
+                                        openRooms = socialState.friendRooms,
+                                        isBusy = socialState.busy,
+                                        cloudError = socialState.cloudError,
+                                        onSendFriendRequest = { social.sendFriendRequest(it, showLocalizedMessage) },
+                                        onAcceptRequest = { social.acceptRequest(it, showLocalizedMessage) },
+                                        onDeclineOrCancelRequest = { social.removeFriendOrRequest(it, showLocalizedMessage) },
+                                        onRemoveFriend = { social.removeFriendOrRequest(it, showLocalizedMessage) },
+                                        onJoinFriendRoom = { room -> openCoop(); viewModel.coop.joinPublic(room) },
+                                        onOpenGoogleAuth = { navController.navigate(KpziRoutes.GOOGLE_ACCOUNT) },
+                                        onShowMessage = showMessage,
+                                        activity = FriendsActivity(
+                                            presences = socialState.presences, invitations = socialState.roomActions,
+                                            invitationRooms = socialState.actionRooms, muted = socialState.muted,
+                                            notifyOnline = socialState.notifyOnline, blocked = socialState.blocked,
+                                            allowOfflineInvites = settings.allowOfflineInvites,
+                                            playingSince = socialState.myPlayingSince,
+                                            installedVersion = detection?.takeIf { it.isGameInstalled }?.versionName,
+                                            supportsPrivate = socialState.privateAccessSupported, loading = socialState.loading,
+                                            hostRoom = accountRoom,
+                                        ),
+                                        inboxSignal = friendInboxSignal,
+                                        onInboxOpened = { friendInboxSignal = 0 },
+                                        actions = FriendActionsCallbacks(
+                                            lookup = { code, codeOnly, result -> social.lookup(code, codeOnly, result) },
+                                            invite = { friend ->
+                                                if (accountTicket != null) social.invite(friend, showLocalizedMessage)
+                                                else {
+                                                    pendingFriendInvite = friend.friendUid
+                                                    openCoop()
+                                                    viewModel.coop.go(com.example.kpzi.coop.CoopScreen.PICK_FARM)
+                                                }
+                                            },
+                                            requestEntry = { friend, room -> social.requestEntry(friend, room, showLocalizedMessage) },
+                                            respond = { action, accept ->
+                                                social.respondToRoom(action, accept, { room, grant ->
+                                                    openCoop()
+                                                    if (grant == null) viewModel.coop.joinPublic(room)
+                                                    else viewModel.coop.join(room.code, friendGrant = grant)
+                                                }, showLocalizedMessage)
+                                            },
+                                            block = { social.block(it, showLocalizedMessage) },
+                                            mute = { friend, value -> social.mute(friend, value, showLocalizedMessage) },
+                                            unblock = { social.unblock(it, showLocalizedMessage) },
+                                            notifyOnline = { friend, value -> social.notifyWhenOnline(friend, value, showLocalizedMessage) },
+                                            allowOfflineInvites = viewModel::setAllowOfflineInvites,
+                                            retry = social::retrySync,
+                                            host = { openCoop(); viewModel.coop.go(com.example.kpzi.coop.CoopScreen.PICK_FARM) },
+                                        ),
+                                    )
+                                }
+
+                                composable(KpziRoutes.GOOGLE_ACCOUNT) {
+                                    val scope = androidx.compose.runtime.rememberCoroutineScope()
+                                    val credentialManager = remember(context) {
+                                        androidx.credentials.CredentialManager.create(context)
+                                    }
+                                    GoogleAuthScreen(
+                                        googleUser = socialState.user,
+                                        cloudProfileState = socialState.profile,
+                                        isAutoSigningIn = false,
+                                        appLanguage = settings.appLanguage,
+                                        onBack = { navController.popBackStack() },
+                                        onToggleLanguage = viewModel::toggleAppLanguage,
+                                        onAuthSuccess = {
+                                            if (navController.previousBackStackEntry?.destination?.route in listOf(KpziRoutes.FRIENDS, KpziRoutes.PLAY_TOGETHER)) {
+                                                navController.popBackStack()
+                                            }
+                                        },
+                                        onSignOutGoogle = { signOutFromGoogle(context, credentialManager, scope) },
+                                        onOpenNexusAccount = { navController.navigate(KpziRoutes.NEXUS_ACCOUNT) },
                                     )
                                 }
 
@@ -628,6 +883,9 @@ fun KpziApp(viewModel: KpziViewModel) {
                                             navController.navigate(KpziRoutes.CONFLICT_DETECTION)
                                         },
                                         onOpenNexusAccount = { navController.navigate(KpziRoutes.NEXUS_ACCOUNT) },
+                                        googleDisplayName = socialState.user?.displayName,
+                                        onOpenGoogleAccount = { navController.navigate(KpziRoutes.GOOGLE_ACCOUNT) },
+                                        onOpenFriends = { navController.navigate(KpziRoutes.FRIENDS) },
                                         onOpenSaveBackup = { navController.navigate(KpziRoutes.SAVE_BACKUP) },
                                         onOpenLogs = {
                                             navController.navigate(KpziRoutes.LOG_VIEWER) {
@@ -644,17 +902,22 @@ fun KpziApp(viewModel: KpziViewModel) {
 
                                 composable(
                                     route = KpziRoutes.MOD_DETAIL,
-                                    arguments = listOf(navArgument("modId") { type = NavType.LongType }),
+                                    arguments = listOf(
+                                        navArgument("modId") { type = NavType.LongType },
+                                        navArgument("translate") { type = NavType.StringType; nullable = true; defaultValue = null },
+                                    ),
                                 ) { backStackEntry ->
                                     val modId = backStackEntry.arguments?.getLong("modId") ?: 0L
                                     LaunchedEffect(modId) {
-                                        viewModel.loadModDetail(modId)
+                                        viewModel.loadModDetail(modId, backStackEntry.arguments?.getString("translate")?.toBooleanStrictOrNull())
                                     }
                                     ModDetailScreen(
                                         state = modDetailState,
                                         userProfile = userProfile,
                                         onBack = { navController.popBackStack() },
                                         onToggleTranslate = viewModel::toggleDetailThaiTranslation,
+                                        isFavorite = favoriteMods.any { it.modId == modId },
+                                        onToggleFavorite = { modDetailState.detail?.summary?.let(viewModel::toggleFavoriteMod) },
                                         onDownloadFile = viewModel::startModFileDownload,
                                         onOpenOriginalUrl = { url ->
                                             runCatching {
@@ -901,6 +1164,7 @@ internal fun IosBottomTabBar(
                         iconTint = if (selected) Color.White else inactiveIcon,
                         labelColor = if (!selected) inactiveLabel else if (isDark) Color.White else primary,
                         activeGradient = activeGradient,
+                        compact = tabs.size > 6,
                         tag = "nav_${tab.route}",
                         onClick = { onSelectTab(tab.route) },
                     )
@@ -919,6 +1183,7 @@ private fun androidx.compose.foundation.layout.RowScope.BottomBarItem(
     iconTint: Color,
     labelColor: Color,
     activeGradient: Brush,
+    compact: Boolean,
     tag: String,
     onClick: () -> Unit,
 ) {
@@ -944,7 +1209,7 @@ private fun androidx.compose.foundation.layout.RowScope.BottomBarItem(
         Box(
             modifier = Modifier.scale(scale)
                 .then(if (selected) Modifier.background(activeGradient, CircleShape) else Modifier)
-                .padding(horizontal = 12.dp, vertical = 5.dp),
+                .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
         ) {
             BadgedBox(badge = {

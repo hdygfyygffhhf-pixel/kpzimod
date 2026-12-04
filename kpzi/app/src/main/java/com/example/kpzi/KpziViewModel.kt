@@ -282,6 +282,17 @@ class KpziViewModel(
     private val _homeFeeds = MutableStateFlow(HomeFeedUiState())
     val homeFeeds: StateFlow<HomeFeedUiState> = _homeFeeds.asStateFlow()
 
+    val favoriteMods = container.settingsPreferences.favoriteMods
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setCatalogThaiTranslation(enabled: Boolean) {
+        viewModelScope.launch { container.settingsPreferences.setAutoTranslateDescriptions(enabled) }
+    }
+
+    fun toggleFavoriteMod(mod: NexusModSummary) {
+        viewModelScope.launch { container.settingsPreferences.toggleFavoriteMod(mod) }
+    }
+
     private val _catalogState = MutableStateFlow(CatalogUiState())
     val catalogState: StateFlow<CatalogUiState> = _catalogState.asStateFlow()
 
@@ -562,10 +573,13 @@ class KpziViewModel(
         }
     }
 
-    fun loadModDetail(modId: Long) {
+    fun loadModDetail(modId: Long, translateToThai: Boolean? = null) {
         detailJob?.cancel()
+        val useThai = translateToThai ?: settings.value.autoTranslateDescriptions
+        _modDetailState.update { it.copy(translateToThai = useThai) }
         detailJob = viewModelScope.launch {
             val cachedSummary = _catalogState.value.items.firstOrNull { it.modId == modId }
+                ?: favoriteMods.value.firstOrNull { it.modId == modId }
                 ?: _homeFeeds.value.trending.firstOrNull { it.modId == modId }
                 ?: _homeFeeds.value.latestAdded.firstOrNull { it.modId == modId }
                 ?: _homeFeeds.value.latestUpdated.firstOrNull { it.modId == modId }
@@ -1076,6 +1090,10 @@ class KpziViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { container.settingsPreferences.setThemeMode(mode) }
+    }
+
+    fun setAllowOfflineInvites(enabled: Boolean) {
+        viewModelScope.launch { container.settingsPreferences.setAllowOfflineInvites(enabled) }
     }
 
     fun setShowPlayerNameTags(enabled: Boolean) {

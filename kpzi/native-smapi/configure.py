@@ -16,19 +16,22 @@ APP_ID = "com.aistudio.kpzimodmanager.svkpmz"
 # These Java libraries are already included at the same or newer version by the
 # pinned .NET Android bindings. Keep a single implementation in the APK.
 NATIVE_UI_DEPENDENCIES = re.compile(
-    r"(?:annotations|annotation-jvm|appcompat-resources|collection-jvm|concurrent-futures|"
-    r"core-common|core-runtime|emoji2|interpolator|lifecycle-common-jvm|lifecycle-process|"
+    r"(?:annotations|annotation-jvm|appcompat|appcompat-resources|collection-jvm|concurrent-futures|"
+    r"core-common|core-runtime|cursoradapter|customview|drawerlayout|emoji2|emoji2-views-helper|fragment|interpolator|"
+    r"lifecycle-common-jvm|lifecycle-process|loader|"
     r"lifecycle-viewmodel-savedstate|listenablefuture|profileinstaller|savedstate|"
-    r"startup-runtime|tracing|vectordrawable|vectordrawable-animated|versionedparcelable)-\d"
+    r"resourceinspection-annotation|startup-runtime|tracing|vectordrawable|vectordrawable-animated|versionedparcelable|viewpager)-\d"
 )
 REPLACED_NATIVE_AARS = (
     "androidx.activity.activity",
     "androidx.annotation.annotation-experimental",
+    "androidx.browser.browser",
     "androidx.core.core",
     "androidx.core.core-ktx",
     "androidx.lifecycle.lifecycle-livedata-core",
     "androidx.lifecycle.lifecycle-runtime-android",
     "androidx.lifecycle.lifecycle-viewmodel-android",
+    "Xamarin.Google.Guava.ListenableFuture",
     "Xamarin.Kotlin.StdLib",
     "Xamarin.KotlinX.Coroutines.Android",
     "Xamarin.KotlinX.Coroutines.Core.Jvm",
@@ -134,8 +137,8 @@ def configure(upstream, ui_archive, game_refs):
     properties = project.getroot().find("PropertyGroup")
     for key, value in {
         "ApplicationId": APP_ID,
-        "ApplicationDisplayVersion": "1.0.51",
-        "ApplicationVersion": "52",
+        "ApplicationDisplayVersion": "1.0.57",
+        "ApplicationVersion": "58",
         "AndroidLinkMode": "None",
     }.items():
         prop = properties.find(key)

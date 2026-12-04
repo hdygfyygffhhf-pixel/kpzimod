@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
@@ -110,6 +111,7 @@ import com.example.kpzi.coop.CoopSaves
 import com.example.kpzi.coop.CoopScreen
 import com.example.kpzi.coop.CoopTags
 import com.example.kpzi.coop.CoopUiState
+import com.example.kpzi.ui.i18n.tr
 import com.example.ui.theme.LocalKpziColors
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -157,6 +159,7 @@ class CoopActions(
     val setRoomVoice: (Boolean) -> Unit = {},
     val refreshBrowser: () -> Unit = {},
     val modControls: RoomModActions? = null,
+    val openFriends: (() -> Unit)? = null,
 )
 
 // ------------------------------------------------------------------ look
@@ -306,6 +309,7 @@ fun PlayTogetherScreen(
     actions: CoopActions,
     modifier: Modifier = Modifier,
     installedGameVersion: String? = null,
+    onInviteFriends: (() -> Unit)? = null,
 ) {
     if (state.screen == CoopScreen.HOME && !state.diagOpen) {
         MultiplayerBrowser(state, actions, installedGameVersion, modifier.testTag("coop_screen"))
@@ -324,7 +328,7 @@ fun PlayTogetherScreen(
         when (state.screen) {
             CoopScreen.HOME -> SubPage("ตรวจสอบมอด Co-op", gameLine, state, actions, onBack = actions.toggleDiagnostics) { DiagnosticsCard(state, actions, forceOpen = true) }
             CoopScreen.PICK_FARM -> SubPage("สร้างห้อง", "เลือกฟาร์มที่จะเปิดให้เพื่อนเข้า", state, actions) { PickFarmContent(state, actions) }
-            CoopScreen.LOBBY -> SubPage(state.active?.roomName ?: "ห้องรอ", "ห้องรอ · รหัส ${state.active?.ticket?.code ?: ""}", state, actions) { LobbyContent(state, actions) }
+            CoopScreen.LOBBY -> SubPage(state.active?.roomName ?: "ห้องรอ", "ห้องรอ · รหัส ${state.active?.ticket?.code ?: ""}", state, actions) { LobbyContent(state, actions, onInviteFriends) }
             CoopScreen.ENTER_CODE -> SubPage("ใส่รหัสห้อง", "เข้าห้องของเพื่อนด้วยรหัส 6 หลัก", state, actions) { EnterCodeContent(state, actions) }
             CoopScreen.CHECK_MODS -> Unit // Rendered above at normal density.
             CoopScreen.CONNECTING -> SubPage("กำลังเชื่อมต่อ", state.active?.let { "ห้อง #${it.ticket.code}" } ?: "", state, actions) { ConnectingContent(state, actions) }
@@ -646,7 +650,7 @@ private fun FarmCard(f: CoopFarm, selected: Boolean, deleting: Boolean = false, 
 
 // ------------------------------------------------------------------ 3. lobby
 @Composable
-private fun ColumnScope.LobbyContent(state: CoopUiState, actions: CoopActions) {
+private fun ColumnScope.LobbyContent(state: CoopUiState, actions: CoopActions, onInviteFriends: (() -> Unit)?) {
     val ext = LocalKpziColors.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -695,6 +699,7 @@ private fun ColumnScope.LobbyContent(state: CoopUiState, actions: CoopActions) {
                 }
                 SmallAction(Icons.Rounded.QrCode2, if (showQr) "ซ่อน QR" else "QR") { showQr = !showQr }
             }
+            LobbyInviteButton(isHost, enabled = !state.busy && !room.isFull && !room.isClosed, onInvite = onInviteFriends)
             if (showQr) {
                 val bmp = remember(code) { qrBitmap(CoopConfig.JOIN_PAGE + code, 360) }
                 Image(bmp.asImageBitmap(), contentDescription = "QR รหัสห้อง $code", modifier = Modifier.size(150.dp).background(Color.White, RoundedCornerShape(12.dp)).padding(8.dp))
@@ -767,6 +772,22 @@ private fun ColumnScope.LobbyContent(state: CoopUiState, actions: CoopActions) {
 }
 
 @Composable
+internal fun LobbyInviteButton(isHost: Boolean, enabled: Boolean, onInvite: (() -> Unit)?) {
+    if (!isHost || onInvite == null) return
+
+    Button(
+        onClick = onInvite,
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 5.dp).testTag("coop_lobby_invite_friends"),
+    ) {
+        Icon(Icons.Rounded.PersonAdd, null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(tr("เชิญเพื่อน", "Invite friends"), fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
 private fun SmallAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 44.dp)) {
         Icon(icon, null, modifier = Modifier.size(16.dp))
@@ -795,8 +816,8 @@ private fun PlayerRow(p: CoopPlayer, isMe: Boolean) {
     }
 }
 
-private fun qrBitmap(text: String, size: Int): Bitmap {
-    val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to 1))
+internal fun qrBitmap(text: String, size: Int, quietZone: Int = 1): Bitmap {
+    val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to quietZone))
     val pixels = IntArray(size * size) { i -> if (matrix.get(i % size, i / size)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
     return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
 }

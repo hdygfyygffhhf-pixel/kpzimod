@@ -7,19 +7,22 @@ enum class CompatibilityLevel(val labelTh: String) {
     INCOMPATIBLE("ไม่รองรับ"),
 }
 
-enum class ModCategory(val labelTh: String, val queryKeyword: String?) {
-    ALL("ทั้งหมด", null),
-    POPULAR("ยอดนิยม", null),
-    NEW("มาใหม่", null),
-    RECENTLY_UPDATED("อัปเดตล่าสุด", null),
-    GRAPHICS("กราฟิก", "visual"),
-    GAMEPLAY("ระบบเกม", "gameplay"),
-    CHARACTERS("ตัวละคร", "portrait"),
-    FARM("ฟาร์ม", "farm"),
-    BUILDINGS("อาคาร", "building"),
-    THAI_LANG("ภาษาไทย", "thai"),
-    TOOLS("เครื่องมือ", "framework"),
-    CHEATS("มอดโกง", "cheat"),
+enum class ModCategory(val labelTh: String, val labelEn: String, val queryKeyword: String?) {
+    ALL("ทั้งหมด", "All", null),
+    POPULAR("ยอดนิยม", "Popular", null),
+    NEW("มาใหม่", "New", null),
+    RECENTLY_UPDATED("อัปเดตล่าสุด", "Updated", null),
+    GRAPHICS("กราฟิก", "Graphics", "visual"),
+    GAMEPLAY("ระบบเกม", "Gameplay", "gameplay"),
+    CHARACTERS("ตัวละคร", "Characters", "portrait"),
+    FARM("ฟาร์ม", "Farm", "farm"),
+    BUILDINGS("อาคาร", "Buildings", "building"),
+    THAI_LANG("ภาษาไทย", "Thai", "thai"),
+    TOOLS("เครื่องมือ", "Tools", "framework"),
+    CHEATS("มอดโกง", "Cheats", "cheat"),
+    ;
+
+    fun label(isEnglish: Boolean): String = if (isEnglish) labelEn else labelTh
 }
 
 enum class RateLimitStatus(val labelTh: String) {
@@ -52,6 +55,7 @@ data class NexusUserProfile(
     val isConnected: Boolean = true,
 )
 
+@com.squareup.moshi.JsonClass(generateAdapter = true)
 data class NexusModSummary(
     val modId: Long,
     val name: String,

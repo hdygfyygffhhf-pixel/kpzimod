@@ -7,10 +7,23 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.kpzi.domain.model.NexusModSummary
 import com.example.kpzi.ui.i18n.AppLanguage
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+
+private val favoriteModsKey = stringPreferencesKey("favorite_nexus_mods")
+private val favoriteModsAdapter by lazy {
+    Moshi.Builder().build().adapter<List<NexusModSummary>>(
+        Types.newParameterizedType(List::class.java, NexusModSummary::class.java),
+    )
+}
+
+private fun readFavoriteMods(json: String?): List<NexusModSummary> =
+    json?.let { runCatching { favoriteModsAdapter.fromJson(it) }.getOrNull() }.orEmpty()
 
 private val Context.kpziDataStore by preferencesDataStore(name = "kpzi_settings")
 const val DEFAULT_SMAPI_VERSION = "4.3.2.5"
@@ -30,6 +43,7 @@ data class UserSettings(
     val lastPlayedEpochMs: Long? = null,
     val appLanguage: AppLanguage = AppLanguage.THAI,
     val showPlayerNameTags: Boolean = true,
+    val allowOfflineInvites: Boolean = false,
 )
 
 data class StoppedPlaySession(
@@ -51,6 +65,7 @@ class SettingsPreferences(private val context: Context, private val processId: S
             themeMode = theme,
             appLanguage = AppLanguage.entries.firstOrNull { it.name == prefs[KEY_APP_LANGUAGE] } ?: AppLanguage.THAI,
             showPlayerNameTags = prefs[KEY_SHOW_PLAYER_NAME_TAGS] ?: true,
+            allowOfflineInvites = prefs[KEY_ALLOW_OFFLINE_INVITES] ?: false,
             safModsUri = prefs[KEY_SAF_MODS_URI],
             safSavesUri = prefs[KEY_SAF_SAVES_URI],
             safLogUri = prefs[KEY_SAF_LOG_URI],
@@ -63,6 +78,22 @@ class SettingsPreferences(private val context: Context, private val processId: S
             longestSessionSeconds = prefs[KEY_LONGEST_SESSION_SECONDS] ?: 0L,
             lastPlayedEpochMs = prefs[KEY_LAST_PLAYED_EPOCH_MS]?.takeIf { it > 0L },
         )
+    }
+
+    val favoriteMods: Flow<List<NexusModSummary>> = context.kpziDataStore.data.map { prefs ->
+        readFavoriteMods(prefs[favoriteModsKey])
+    }
+
+    suspend fun toggleFavoriteMod(mod: NexusModSummary) {
+        context.kpziDataStore.edit { prefs ->
+            val favorites = readFavoriteMods(prefs[favoriteModsKey])
+            val updated = if (favorites.any { it.modId == mod.modId }) {
+                favorites.filterNot { it.modId == mod.modId }
+            } else {
+                listOf(mod) + favorites
+            }
+            prefs[favoriteModsKey] = favoriteModsAdapter.toJson(updated)
+        }
     }
 
     val modCategoriesFlow: Flow<ModCategorySettings> = context.kpziDataStore.data.map { prefs ->
@@ -101,6 +132,10 @@ class SettingsPreferences(private val context: Context, private val processId: S
 
     suspend fun setAppLanguage(language: AppLanguage) {
         context.kpziDataStore.edit { it[KEY_APP_LANGUAGE] = language.name }
+    }
+
+    suspend fun setAllowOfflineInvites(enabled: Boolean) {
+        context.kpziDataStore.edit { it[KEY_ALLOW_OFFLINE_INVITES] = enabled }
     }
 
     suspend fun setShowPlayerNameTags(enabled: Boolean) {
@@ -241,6 +276,7 @@ class SettingsPreferences(private val context: Context, private val processId: S
         val KEY_LAST_CONFIRMED = longPreferencesKey("game_timer_confirmed_end")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
+        val KEY_ALLOW_OFFLINE_INVITES = booleanPreferencesKey("allow_offline_invites")
         val KEY_SHOW_PLAYER_NAME_TAGS = booleanPreferencesKey("show_player_name_tags")
         val KEY_SAF_MODS_URI = stringPreferencesKey("saf_mods_uri")
         val KEY_SAF_SAVES_URI = stringPreferencesKey("saf_saves_uri")

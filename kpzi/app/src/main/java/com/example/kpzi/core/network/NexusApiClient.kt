@@ -1,5 +1,6 @@
 package com.example.kpzi.core.network
 
+import java.util.Locale
 import com.example.kpzi.domain.model.CompatibilityLevel
 import com.example.kpzi.domain.model.ModCategory
 import com.example.kpzi.domain.model.ModChangelogEntry
@@ -377,8 +378,19 @@ class NexusApiClient(
 
     private fun parseIsoOrEpoch(value: Any?): Long {
         if (value is Number) return value.toLong()
-        val str = value?.toString()?.trim() ?: return 0L
-        return str.toLongOrNull() ?: 0L
+        val text = value?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return 0L
+        text.toLongOrNull()?.let { return it }
+        val normalized = text.replace(Regex("""\.\d+(?=Z|[+-]|$)"""), "")
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        for (pattern in listOf("yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd")) {
+            val position = java.text.ParsePosition(0)
+            val parsed = java.text.SimpleDateFormat(pattern, Locale.ROOT).apply {
+                timeZone = utc
+                isLenient = false
+            }.parse(normalized, position)
+            if (parsed != null && position.index == normalized.length) return parsed.time / 1000L
+        }
+        return 0L
     }
 
     private fun stripBbCode(input: String): String {

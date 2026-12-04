@@ -7,8 +7,8 @@
 <p align="center">จัดการมอดและเซฟ Stardew Valley แล้วเปิดห้องเล่นกับเพื่อนบน Android</p>
 
 <p align="center">
-  <a href="https://github.com/hdygfyygffhhf-pixel/kpzimod/releases/download/v1.0.51/kpzi-mod-manager-1.0.51-arm64.apk"><strong>ดาวน์โหลด APK 1.0.51 จาก GitHub</strong></a>
-  · Android ARM64 · 49.73 MB<br>
+  <a href="https://github.com/hdygfyygffhhf-pixel/kpzimod/releases/download/v1.0.57/kpzi-mod-manager-1.0.57-arm64.apk"><strong>ดาวน์โหลด APK 1.0.57 จาก GitHub</strong></a>
+  · Android ARM64 · 58.37 MB<br>
   <a href="https://github.com/hdygfyygffhhf-pixel/kpzimod/releases">ดูทุกเวอร์ชันบน GitHub</a>
   · <a href="https://cyberapi.carwraman.shop/download/center/">หน้าดาวน์โหลดภาษาไทย</a>
   · <a href="https://cyberapi.carwraman.shop/download/center/en/">English Download Center</a><br>
@@ -27,11 +27,13 @@
 
 <p align="center">หน้าหลัก · มอดของฉัน · ตรวจมอดก่อนเข้าห้อง</p>
 
-## มีอะไรใหม่ใน 1.0.51
+## มีอะไรใหม่ใน 1.0.57
 
-- ป้ายชื่อไทยและอังกฤษจะแสดงเหนือผู้เล่นคนอื่นที่อยู่ในแมพเดียวกันและอยู่ในจอ พร้อมมงกุฎสีทองสำหรับเจ้าของห้อง
-- ไมค์สีเขียวขึ้นเมื่อเพื่อนเปิดไมค์ และมีคลื่นเสียงขณะกำลังพูด สถานะเสียงเหนือหัวจะแสดงเมื่อเพื่อนคนนั้นใช้รุ่น 1.0.51 ขึ้นไป
-- เปิดหรือปิดได้ที่ **ตั้งค่า → ตั้งค่าเกม → ป้ายชื่อผู้เล่นในเกม**
+- หน้าเพื่อนใหม่พร้อมการ์ดบัญชี รหัสเพื่อน ปุ่มคัดลอกและ QR รวมถึงแท็บเพื่อน ห้องเล่น และคำขอ
+- โฮสต์กด **เชิญเพื่อน** ใต้ปุ่มแชร์และ QR ในห้องรอเพื่อเลือกรายชื่อและส่งคำเชิญ
+- รวมหน้าค้นพบมอดและรายการโปรดจากรุ่นทดสอบ 1.0.52–1.0.56
+
+การเพิ่มเพื่อนและส่งคำเชิญจะใช้ได้เมื่อเปิดฐานข้อมูล Firestore ของแอป ส่วนคำเชิญเข้าห้องส่วนตัวต้องใช้ Co-op Relay ที่รองรับสิทธิ์เข้าห้องด้วย
 
 อ่าน [ประวัติการอัปเดต](CHANGELOG.md), [เครดิตผู้พัฒนาและบริการ API](CREDITS.md), [วิธีบิลด์](BUILDING.md) และ [ประกาศสัญญาอนุญาต](NOTICE.md)
 

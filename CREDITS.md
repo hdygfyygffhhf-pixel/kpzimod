@@ -19,3 +19,10 @@
 | [KPZI Download Center](https://cyberapi.carwraman.shop/download/center/) | บริการของโครงการสำหรับดาวน์โหลดแอป ส่วนเซิร์ฟเวอร์ KPZI ยังให้บริการห้อง Co-op |
 
 ดู [NOTICE.md](NOTICE.md) สำหรับเครดิตไลบรารี ฟอนต์ และสัญญาอนุญาตที่มากับแอป
+
+
+## KPZI updates adopted in 1.0.52
+
+- [Source update by jhgbvfvfd](https://github.com/jhgbvfvfd/ghhvhyb/commit/131d18c4475cefec0a8d21e9f637fed21526ab19) for the Google account and Friends screens, mod discovery and Thai translation.
+- [Source update by jhgbvfvfd](https://github.com/jhgbvfvfd/ghhvhyb/commit/005b01833c478287696f5ff969d2c723e0945f35) for friend QR scanning and management features.
+- [Firebase Authentication](https://firebase.google.com/docs/auth) handles Google sign-in. [Cloud Firestore](https://firebase.google.com/docs/firestore) synchronizes profiles, friend requests and shared room presence.

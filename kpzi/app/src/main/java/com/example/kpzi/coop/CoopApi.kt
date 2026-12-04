@@ -44,6 +44,7 @@ data class CoopRoom(
     val voiceEnabled: Boolean = false,
     val requiresMods: Boolean = false,
     val modRules: RoomModRules? = null,
+    val createdAtMs: Long = 0L,
 ) {
     val isClosed get() = state == "closed"
     val isFull get() = state == "full"
@@ -151,14 +152,24 @@ class CoopApi(
 
     suspend fun joinRoom(
         code: String, name: String, gameVersion: String, rejoinToken: String? = null,
-        pin: String? = null, check: RoomModCheck? = null,
+        pin: String? = null, check: RoomModCheck? = null, friendGrant: String? = null,
     ): CoopTicket = parseTicket(call("POST", "/rooms/$code/join",
         JSONObject().put("name", name).put("gameVersion", gameVersion).apply {
             if (!pin.isNullOrBlank()) put("pin", pin)
             if (check != null) put("modCheck", check.proof())
+            if (friendGrant != null) put("friendGrant", friendGrant)
         }, rejoinToken))
 
     suspend fun room(code: String): CoopRoom = parseRoom(call("GET", "/rooms/$code").getJSONObject("room"))
+
+    suspend fun friendGrant(ticket: CoopTicket): String =
+        call("POST", "/rooms/${ticket.code}/friend-grant", token = ticket.token).getString("grant")
+
+    suspend fun revokeFriendGrant(ticket: CoopTicket, grant: String) {
+        call("POST", "/rooms/${ticket.code}/friend-revoke", JSONObject().put("grant", grant), token = ticket.token)
+    }
+
+    suspend fun supportsFriendGrants(): Boolean = call("GET", "/health").optBoolean("friendGrants")
 
     suspend fun supportsRequiredMods(): Boolean = call("GET", "/health").optBoolean("requiredMods")
 
@@ -217,6 +228,7 @@ class CoopApi(
             state = o.optString("state", "closed"),
             started = o.optBoolean("started"),
             hostOnline = o.optBoolean("hostOnline"),
+            createdAtMs = o.optLong("createdAt"),
             gameVersion = o.optString("gameVersion").takeIf { it.isNotBlank() && it != "null" },
             hostName = o.optString("hostName").takeIf { it.isNotBlank() && it != "null" },
             tag = o.optString("tag").takeIf { it in CoopTags.keys },
